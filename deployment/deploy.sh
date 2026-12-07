@@ -6,28 +6,27 @@ VENV_DIR="$APP_DIR/.venv"
 
 cd "$APP_DIR"
 
-if command -v uv >/dev/null 2>&1; then
-    echo "Detected 'uv'. Syncing dependencies with uv..."
-    UV_PROJECT_ENVIRONMENT="$VENV_DIR" uv sync --no-dev --frozen
-elif command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
-    PYTHON_BIN="$(command -v python3 || command -v python)"
-    echo "Detected '$PYTHON_BIN'. Managing virtual environment with pip..."
+UV_BIN="$(command -v uv || true)"
+if [ -z "$UV_BIN" ]; then
+    for candidate in /usr/local/bin/uv /usr/bin/uv /snap/bin/uv "$HOME/.local/bin/uv"; do
+        if [ -x "$candidate" ]; then
+            UV_BIN="$candidate"
+            break
+        fi
+    done
+fi
 
-    if [ ! -d "$VENV_DIR" ]; then
-        echo "Creating virtual environment at $VENV_DIR..."
-        "$PYTHON_BIN" -m venv "$VENV_DIR"
-    fi
-
-    "$VENV_DIR/bin/pip" install --upgrade pip
-    "$VENV_DIR/bin/pip" install -r requirements.txt
-else
-    echo "Error: Neither 'uv' nor 'python3'/'python' is installed on this system." >&2
+if [ -z "$UV_BIN" ]; then
+    echo "Error: 'uv' is not installed or not found on PATH." >&2
     exit 1
 fi
 
+echo "Syncing dependencies with uv ($UV_BIN)..."
+UV_PROJECT_ENVIRONMENT="$VENV_DIR" "$UV_BIN" sync --no-dev --frozen
+
 echo "Ensuring writable directories for www-data..."
 mkdir -p "$APP_DIR/logs" "$APP_DIR/media" "$APP_DIR/staticfiles"
-chown -R www-data:www-data "$APP_DIR/logs" "$APP_DIR/media" "$APP_DIR/staticfiles"
+chown -R www-data:www-data "$APP_DIR"
 
 echo "Restarting exam-portal service (entrypoint.sh will run migrate, ensure_superuser, and collectstatic)..."
 sudo systemctl restart exam-portal

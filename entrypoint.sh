@@ -10,9 +10,24 @@ if [ -d ".venv/bin" ]; then
     export PATH="$PWD/.venv/bin:$PATH"
 fi
 
+# Locate uv binary across standard and user-local paths
+find_uv() {
+    if command -v uv >/dev/null 2>&1; then
+        command -v uv
+        return 0
+    fi
+    for candidate in /usr/local/bin/uv /usr/bin/uv /snap/bin/uv "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv"; do
+        if [ -x "$candidate" ]; then
+            echo "$candidate"
+            return 0
+        fi
+    done
+    return 1
+}
+
 # Ensure a Python environment with Django is available
 ensure_dependencies() {
-    # Fast path: Django is already importable (e.g. Docker image or pre-populated .venv)
+    # Fast path: Django is already importable
     if command -v python >/dev/null 2>&1 && python -c "import django" >/dev/null 2>&1; then
         return 0
     fi
@@ -20,26 +35,18 @@ ensure_dependencies() {
         return 0
     fi
 
-    echo "Django not found in current environment. Setting up dependencies..."
+    echo "Django not found in current environment. Syncing dependencies with uv..."
 
-    if command -v uv >/dev/null 2>&1; then
-        echo "Using 'uv' to sync dependencies into .venv..."
-        uv sync --no-dev --frozen || uv sync --no-dev
-        export PATH="$PWD/.venv/bin:$PATH"
-    elif command -v python3 >/dev/null 2>&1 || command -v python >/dev/null 2>&1; then
-        SYS_PY="$(command -v python3 || command -v python)"
-        if [ ! -d ".venv/bin" ]; then
-            echo "Creating virtual environment at $PWD/.venv using $SYS_PY..."
-            "$SYS_PY" -m venv .venv
-        fi
-        export PATH="$PWD/.venv/bin:$PATH"
-        echo "Installing dependencies from requirements.txt..."
-        .venv/bin/pip install --upgrade pip
-        .venv/bin/pip install -r requirements.txt
-    else
-        echo "Error: Neither 'uv', 'python3', nor 'python' is installed on this system." >&2
+    UV_BIN="$(find_uv || true)"
+    if [ -z "$UV_BIN" ]; then
+        echo "Error: 'uv' not found on PATH (/usr/local/bin/uv, /usr/bin/uv, ~/.local/bin/uv)." >&2
+        echo "Install uv system-wide (e.g., sudo ln -sf \$(which uv) /usr/local/bin/uv) and restart." >&2
         exit 1
     fi
+
+    export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
+    "$UV_BIN" sync --no-dev --frozen || "$UV_BIN" sync --no-dev
+    export PATH="$PWD/.venv/bin:$PATH"
 }
 
 ensure_dependencies
