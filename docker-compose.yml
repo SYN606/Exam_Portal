@@ -1,0 +1,19 @@
+services:
+  web:
+    build: .
+    container_name: exam_portal
+    env_file:
+      - .env
+    environment:
+      SQLITE_PATH: /app/data/db.sqlite3
+      LOG_DIR: /app/logs
+    ports:
+      - "${PORT:-8000}:8000"
+    volumes:
+      - exam_data:/app/data
+      - exam_logs:/app/logs
+    restart: unless-stopped
+
+volumes:
+  exam_data:
+  exam_logs:

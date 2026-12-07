@@ -167,4 +167,160 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(result_resp.status_code, 200)
         self.assertContains(result_resp, reason_msg)
 
+    def test_result_page_blocked_before_submission(self):
+        """Students must not be able to view correct answers on ResultPageView before submitting."""
+        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        result_url = reverse("exam:result_page", kwargs={"participant_id": participant.pk})
+        response = self.client.get(result_url)
+        self.assertEqual(response.status_code, 404)
+
+    def test_save_answer_rejected_after_time_expired(self):
+        """SaveAnswerView must reject answers after exam duration has elapsed."""
+        from datetime import timedelta
+        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        Participant.objects.filter(pk=participant.pk).update(
+            started_at=timezone.now() - timedelta(minutes=31)
+        )
+
+        save_url = reverse("exam:save_answer")
+        response = self.client.post(
+            save_url,
+            data=json.dumps({
+                "participant_id": participant.pk,
+                "question_id": self.q1.pk,
+                "selected_option": self.opt1_q1.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json().get("error"), "Time expired")
+
+    def test_start_exam_calculates_score_when_time_expired(self):
+        """Refreshing StartExamView after time expires must finalize submission AND calculate score."""
+        from datetime import timedelta
+        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        ParticipantAnswer.objects.create(
+            participant=participant,
+            question=self.q1,
+            selected_option=self.opt1_q1,
+        )
+        Participant.objects.filter(pk=participant.pk).update(
+            started_at=timezone.now() - timedelta(minutes=31)
+        )
+
+        start_url = reverse("exam:start_exam", kwargs={"exam_id": self.exam.pk})
+        response = self.client.get(start_url)
+        self.assertEqual(response.status_code, 302)
+
+        participant.refresh_from_db()
+        self.assertTrue(participant.is_submitted)
+        self.assertEqual(participant.total_correct, 1)
+        self.assertEqual(participant.score, 2.0)
+
+    def test_unfold_admin_pages_render(self):
+        """Verify Unfold admin dashboard, changelists, and CSV import page render cleanly."""
+        admin_user = User.objects.create_superuser(
+            username="admin_unfold",
+            email="admin@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_unfold", password="ComplexPass123!@#")
+
+        for url_name in [
+            "admin:index",
+            "admin:exam_exam_changelist",
+            "admin:exam_question_changelist",
+            "admin:exam_participant_changelist",
+            "admin:home_user_changelist",
+            "admin:import_questions_csv",
+        ]:
+            resp = admin_client.get(reverse(url_name))
+            self.assertEqual(resp.status_code, 200, f"Failed rendering {url_name}")
+
+    def test_server_side_proctoring_warnings_persist_and_autosubmit(self):
+        """Warnings persist across page refreshes and auto-submit on the 3rd warning."""
+        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        ParticipantAnswer.objects.create(
+            participant=participant,
+            question=self.q1,
+            selected_option=self.opt1_q1,
+        )
+        warning_url = reverse("exam:record_warning")
+
+        # 1st and 2nd warnings increment count without submitting
+        for i in (1, 2):
+            resp = self.client.post(
+                warning_url,
+                data=json.dumps({"participant_id": participant.pk, "reason": "Tab switch"}),
+                content_type="application/json",
+            )
+            self.assertEqual(resp.status_code, 200)
+            self.assertEqual(resp.json()["warning_count"], i)
+            self.assertFalse(resp.json()["auto_submitted"])
+
+        # Refreshing exam page still shows persisted warning_count=2
+        start_resp = self.client.get(reverse("exam:start_exam", kwargs={"exam_id": self.exam.pk}))
+        self.assertEqual(start_resp.status_code, 200)
+        self.assertEqual(start_resp.context["initial_warning_count"], 2)
+
+        # 3rd warning auto-submits and calculates score
+        resp3 = self.client.post(
+            warning_url,
+            data=json.dumps({"participant_id": participant.pk, "reason": "Tab switch"}),
+            content_type="application/json",
+        )
+        self.assertEqual(resp3.status_code, 200)
+        self.assertTrue(resp3.json()["auto_submitted"])
+
+        participant.refresh_from_db()
+        self.assertTrue(participant.is_submitted)
+        self.assertEqual(participant.warning_count, 3)
+        self.assertEqual(len(participant.proctoring_log), 3)
+        self.assertEqual(participant.score, 2.0)
+
+    def test_question_and_option_order_shuffled_per_user_and_stable_on_refresh(self):
+        """Each user gets a shuffled question & option order that remains stable on refresh."""
+        big_exam = Exam.objects.create(
+            title="Shuffle Test Exam",
+            duration=30,
+            created_by=self.teacher,
+            is_active=True,
+        )
+        for i in range(10):
+            q = Question.objects.create(exam=big_exam, text=f"Q{i}", order=i)
+            for j in range(4):
+                Option.objects.create(question=q, text=f"Q{i}-Opt{j}", is_correct=(j == 0))
+
+        start_url = reverse("exam:start_exam", kwargs={"exam_id": big_exam.pk})
+
+        # User 1 first load and refresh
+        resp_u1_a = self.client.get(start_url)
+        resp_u1_b = self.client.get(start_url)
+        self.assertEqual(resp_u1_a.status_code, 200)
+        q_u1_a = json.loads(resp_u1_a.context["questions_json"])
+        q_u1_b = json.loads(resp_u1_b.context["questions_json"])
+        self.assertEqual(q_u1_a, q_u1_b)
+
+        # User 2 load
+        User.objects.create_user(
+            username="exam_taker_2",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+        client2 = Client()
+        client2.login(username="exam_taker_2", password="ComplexPass123!@#")
+        resp_u2 = client2.get(start_url)
+        self.assertEqual(resp_u2.status_code, 200)
+        q_u2 = json.loads(resp_u2.context["questions_json"])
+
+        # Same set of question IDs, different order between users
+        self.assertEqual({q["id"] for q in q_u1_a}, {q["id"] for q in q_u2})
+        self.assertNotEqual([q["id"] for q in q_u1_a], [q["id"] for q in q_u2])
+
+        # Option orders also differ across users for at least one question
+        opts_u1 = {q["id"]: [o["id"] for o in q["options"]] for q in q_u1_a}
+        opts_u2 = {q["id"]: [o["id"] for o in q["options"]] for q in q_u2}
+        self.assertTrue(any(opts_u1[qid] != opts_u2[qid] for qid in opts_u1))
+
 

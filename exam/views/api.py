@@ -1,0 +1,267 @@
+import json
+import logging
+
+from django.contrib import messages
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
+from django.http import HttpRequest, JsonResponse
+from django.utils import timezone
+from django.utils.decorators import method_decorator
+from django.views import View
+from django.views.decorators.csrf import csrf_protect
+
+from ..models import Option, Participant, ParticipantAnswer, Question
+
+logger = logging.getLogger(__name__)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class SaveAnswerView(LoginRequiredMixin, View):
+    """AJAX endpoint to auto-save single question answers as the student progresses."""
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        try:
+            data = json.loads(request.body)
+            participant = Participant.objects.select_related("exam").get(
+                id=data.get("participant_id"), user=request.user)
+
+            if participant.is_submitted:
+                return JsonResponse({"error": "Exam already submitted"},
+                                    status=400)
+
+            now = timezone.now()
+            exam = participant.exam
+            if not exam.is_active:
+                return JsonResponse({"error": "Exam is no longer active"},
+                                    status=400)
+
+            if exam.end_time and now > exam.end_time:
+                return JsonResponse({"error": "Exam window has closed"},
+                                    status=400)
+
+            elapsed = (now - participant.started_at).total_seconds()
+            if elapsed > exam.duration * 60:
+                return JsonResponse({"error": "Time expired"}, status=400)
+
+            question = Question.objects.get(id=data.get("question_id"),
+                                            exam=exam)
+            option = Option.objects.get(id=data.get("selected_option"),
+                                        question=question)
+
+            answer_obj, _ = ParticipantAnswer.objects.get_or_create(
+                participant=participant, question=question)
+
+            answer_obj.selected_option = option
+            answer_obj.save(update_fields=["selected_option", "answered_at"])
+            return JsonResponse({"message": "saved"})
+
+        except (
+            json.JSONDecodeError,
+            Participant.DoesNotExist,
+            Question.DoesNotExist,
+            Option.DoesNotExist,
+            ValueError,
+            TypeError,
+        ):
+            return JsonResponse({"error": "Invalid request"}, status=400)
+        except Exception:
+            logger.exception("Unexpected error in SaveAnswerView")
+            return JsonResponse({"error": "Something went wrong"}, status=400)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class SubmitExamView(LoginRequiredMixin, View):
+    """AJAX endpoint to evaluate and finalize full exam submissions."""
+
+    @transaction.atomic
+    def post(self, request: HttpRequest) -> JsonResponse:
+        try:
+            data = json.loads(request.body)
+            participant = (
+                Participant.objects.select_for_update()
+                .select_related("exam")
+                .get(id=data.get("participant_id"), user=request.user)
+            )
+
+            if participant.is_submitted:
+                return JsonResponse({"error": "Already submitted"}, status=400)
+
+            now = timezone.now()
+            elapsed = (now - participant.started_at).total_seconds()
+            exam_closed = participant.exam.end_time and now > participant.exam.end_time
+
+            if elapsed > participant.exam.duration * 60 or exam_closed:
+                participant.is_submitted = True
+                participant.submitted_at = now
+                participant.save(
+                    update_fields=["is_submitted", "submitted_at"])
+                participant.calculate_score()
+
+                return JsonResponse(
+                    {
+                        "error": "Time expired",
+                        "redirect_url": f"/exam/result/{participant.pk}/",
+                    },
+                    status=400,
+                )
+
+            answers = data.get("answers", {})
+            answer_qs = list(
+                ParticipantAnswer.objects.select_for_update()
+                .filter(participant=participant)
+                .select_related("question", "selected_option")
+            )
+
+            option_ids = []
+            for ans in answer_qs:
+                opt_id = answers.get(str(ans.question_id))
+                if opt_id:
+                    try:
+                        option_ids.append(int(opt_id))
+                    except (ValueError, TypeError):
+                        pass
+
+            options_map = {
+                opt.id: opt
+                for opt in Option.objects.filter(
+                    id__in=option_ids,
+                    question__exam=participant.exam
+                )
+            }
+
+            attempted = 0
+            to_update = []
+            for ans in answer_qs:
+                selected_option_id = answers.get(str(ans.question_id))
+                if not selected_option_id:
+                    if ans.selected_option_id is not None:
+                        attempted += 1
+                    continue
+
+                try:
+                    opt_id_int = int(selected_option_id)
+                except (ValueError, TypeError):
+                    if ans.selected_option_id is not None:
+                        attempted += 1
+                    continue
+
+                opt = options_map.get(opt_id_int)
+                if opt and opt.question_id == ans.question_id:
+                    attempted += 1
+                    if ans.selected_option_id != opt.id:
+                        ans.selected_option = opt
+                        to_update.append(ans)
+                elif ans.selected_option_id is not None:
+                    attempted += 1
+
+            if to_update:
+                ParticipantAnswer.objects.bulk_update(to_update,
+                                                      ["selected_option"])
+
+            participant.is_submitted = True
+            participant.submitted_at = now
+            participant.save(
+                update_fields=["is_submitted", "submitted_at"])
+
+            participant.calculate_score(
+                prefetched_answers=answer_qs,
+                total_questions=len(answer_qs),
+            )
+
+            reason = data.get("reason")
+            logger.info(
+                "Exam submitted: user=%s exam_id=%s participant_id=%s score=%s reason=%s",
+                request.user.username,
+                participant.exam_id,
+                participant.pk,
+                participant.score,
+                reason or "normal",
+            )
+            if reason:
+                messages.warning(request, reason)
+            else:
+                messages.success(request, "Exam submitted successfully!")
+
+            return JsonResponse({
+                "message": "submitted",
+                "score": participant.score,
+                "attempted": attempted,
+                "total": len(answer_qs),
+            })
+
+        except (json.JSONDecodeError, Participant.DoesNotExist, ValueError, TypeError):
+            return JsonResponse({"error": "Invalid submission request"}, status=400)
+        except Exception:
+            logger.exception("Unexpected error in SubmitExamView")
+            return JsonResponse({"error": "Submission failed. Please try again."}, status=400)
+
+
+MAX_PROCTORING_WARNINGS = 3
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class RecordWarningView(LoginRequiredMixin, View):
+    """AJAX endpoint to persist proctoring warnings and auto-submit on threshold."""
+
+    @transaction.atomic
+    def post(self, request: HttpRequest) -> JsonResponse:
+        try:
+            data = json.loads(request.body)
+            participant = (
+                Participant.objects.select_for_update()
+                .select_related("exam")
+                .get(id=data.get("participant_id"), user=request.user)
+            )
+
+            if participant.is_submitted:
+                return JsonResponse({
+                    "warning_count": participant.warning_count,
+                    "auto_submitted": True,
+                    "redirect_url": f"/exam/result/{participant.pk}/",
+                })
+
+            reason = str(data.get("reason") or "Suspicious activity detected.")[:200]
+            immediate = bool(data.get("immediate", False))
+            now = timezone.now()
+
+            log = list(participant.proctoring_log or [])
+            log.append({"reason": reason, "timestamp": now.isoformat()})
+            participant.proctoring_log = log
+            participant.warning_count += 1
+
+            logger.warning(
+                "Proctoring warning #%s for user=%s exam_id=%s reason=%s",
+                participant.warning_count,
+                request.user.username,
+                participant.exam_id,
+                reason,
+            )
+
+            if immediate or participant.warning_count >= MAX_PROCTORING_WARNINGS:
+                participant.is_submitted = True
+                participant.submitted_at = now
+                participant.save(update_fields=[
+                    "warning_count",
+                    "proctoring_log",
+                    "is_submitted",
+                    "submitted_at",
+                ])
+                participant.calculate_score()
+                messages.warning(request, f"Auto-submitted: {reason}")
+                return JsonResponse({
+                    "warning_count": participant.warning_count,
+                    "auto_submitted": True,
+                    "redirect_url": f"/exam/result/{participant.pk}/",
+                })
+
+            participant.save(update_fields=["warning_count", "proctoring_log"])
+            return JsonResponse({
+                "warning_count": participant.warning_count,
+                "auto_submitted": False,
+            })
+
+        except (json.JSONDecodeError, Participant.DoesNotExist, ValueError, TypeError):
+            return JsonResponse({"error": "Invalid warning request"}, status=400)
+        except Exception:
+            logger.exception("Unexpected error in RecordWarningView")
+            return JsonResponse({"error": "Could not record warning"}, status=400)

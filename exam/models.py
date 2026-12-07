@@ -29,11 +29,18 @@ class Exam(models.Model):
         questions: models.Manager["Question"]
         participants: models.Manager["Participant"]
 
+    class Meta:
+        indexes = [
+            models.Index(fields=["is_active", "-created_at"]),
+        ]
+
     def __str__(self):
         return self.title
 
     @property
     def total_questions(self) -> int:
+        if hasattr(self, "question_count"):
+            return self.question_count
         return self.questions.count()
 
     @property
@@ -88,6 +95,8 @@ class Participant(models.Model):
     started_at = models.DateTimeField(auto_now_add=True)
     submitted_at = models.DateTimeField(null=True, blank=True)
     is_submitted = models.BooleanField(default=False)
+    warning_count = models.PositiveIntegerField(default=0)
+    proctoring_log = models.JSONField(default=list, blank=True)
 
     if TYPE_CHECKING:
         answers: models.Manager["ParticipantAnswer"]
@@ -95,20 +104,30 @@ class Participant(models.Model):
     class Meta:
         unique_together = ("user", "exam")
         indexes = [
-            models.Index(fields=["user", "exam"]),
+            models.Index(fields=["user", "is_submitted", "-submitted_at"]),
         ]
 
     def __str__(self):
         return f"{self.user.username} - {self.exam.title}"
 
-    def calculate_score(self):
+    def calculate_score(self, prefetched_answers=None, total_questions=None):
         """Calculates score, correct, wrong, and unattempted metrics upon submission."""
         correct = 0
         wrong = 0
 
-        answers = self.answers.select_related("selected_option")
-        all_questions_count = self.exam.questions.count()
-        answered_q_ids = set(answers.filter(selected_option__isnull=False).values_list("question_id", flat=True))
+        if prefetched_answers is not None:
+            answers = prefetched_answers
+        else:
+            answers = list(self.answers.select_related("selected_option"))
+
+        all_questions_count = (
+            total_questions
+            if total_questions is not None
+            else self.exam.questions.count()
+        )
+        answered_q_ids = {
+            ans.question_id for ans in answers if ans.selected_option_id is not None
+        }
 
         for answer in answers:
             if answer.selected_option and answer.selected_option.is_correct:
@@ -142,9 +161,6 @@ class ParticipantAnswer(models.Model):
 
     class Meta:
         unique_together = ("participant", "question")
-        indexes = [
-            models.Index(fields=["participant", "question"]),
-        ]
 
     @property
     def is_correct(self) -> bool:

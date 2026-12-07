@@ -10,16 +10,24 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
     model = Participant
     template_name = "student_dashboard.html"
     context_object_name = "submitted_exams"
+    paginate_by = 20
 
     def get_queryset(self):
         return (Participant.objects.filter(
             user=self.request.user,
             is_submitted=True
-        ).select_related("exam").order_by("-submitted_at"))
+        ).select_related("exam").annotate(
+            exam_question_count=Count("exam__questions", distinct=True)
+        ).order_by("-submitted_at"))
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
-        user_submissions = self.get_queryset()
+        for item in context["submitted_exams"]:
+            item.exam.question_count = item.exam_question_count
+        user_submissions = Participant.objects.filter(
+            user=self.request.user,
+            is_submitted=True
+        )
 
         stats = user_submissions.aggregate(
             total_exams=Count("id"),
@@ -41,7 +49,11 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         )
         avg_score = round(stats["avg_score"] or 0.0, 2)
 
-        available_exams = Exam.objects.filter(is_active=True).order_by("-created_at")[:5]
+        available_exams = (
+            Exam.objects.filter(is_active=True)
+            .annotate(question_count=Count("questions"))
+            .order_by("-created_at")[:5]
+        )
 
         context["total_exams"] = stats["total_exams"] or 0
         context["avg_score"] = avg_score
@@ -76,20 +88,21 @@ class StudentExamDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         participant = context["participant"]
 
-        answers = (participant.answers.select_related(
+        answers = list(participant.answers.select_related(
             "question",
             "selected_option"
         ).prefetch_related("question__options").order_by("question__order", "id").all())
 
-        total_questions = participant.exam.total_questions
+        total_questions = participant.exam.questions.count()
+        total_marks = total_questions * participant.exam.marks_per_question
         attempted = participant.total_correct + participant.total_wrong
         accuracy = (
             round((participant.total_correct / attempted) * 100, 1)
             if attempted > 0 else 0.0
         )
         score_percent = (
-            round((participant.score / participant.exam.total_marks) * 100, 1)
-            if participant.exam.total_marks > 0 else 0.0
+            round((participant.score / total_marks) * 100, 1)
+            if total_marks > 0 else 0.0
         )
 
         context["answers"] = answers

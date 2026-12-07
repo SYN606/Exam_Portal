@@ -136,6 +136,89 @@ class AuthSecurityTests(TestCase):
         user.refresh_from_db()
         self.assertTrue(user.check_password("NewComplexPass123!@#"))
 
+    def test_reset_password_rejects_mismatched_session_username(self):
+        """Step 2 cannot target a different username than the one initiated in Step 1."""
+        u1 = User.objects.create_user(
+            username="user_one",
+            password="OldPassword123!@#",
+            role=User.Role.STUDENT,
+        )
+        u1.security_question = User.SecurityQuestion.CITY
+        u1.set_security_answer("Paris")
+        u1.save()
+
+        u2 = User.objects.create_user(
+            username="user_two",
+            password="OldPassword123!@#",
+            role=User.Role.STUDENT,
+        )
+        u2.security_question = User.SecurityQuestion.CITY
+        u2.set_security_answer("London")
+        u2.save()
+
+        # Start Step 1 as user_one
+        self.client.post(self.reset_url, {"step": "1", "username": "user_one"})
+
+        # Attempt Step 2 targeting user_two
+        resp = self.client.post(self.reset_url, {
+            "step": "2",
+            "username": "user_two",
+            "security_answer": "London",
+            "new_password": "NewComplexPass123!@#",
+            "confirm_password": "NewComplexPass123!@#",
+        })
+        self.assertRedirects(resp, self.reset_url)
+        u2.refresh_from_db()
+        self.assertTrue(u2.check_password("OldPassword123!@#"))
+
+    def test_ensure_superuser_command(self):
+        """ensure_superuser creates a superuser from env vars and is idempotent."""
+        import os
+        from unittest.mock import patch
+        from django.core.management import call_command
+
+        env_vars = {
+            "DJANGO_SUPERUSER_USERNAME": "auto_admin",
+            "DJANGO_SUPERUSER_EMAIL": "auto_admin@example.com",
+            "DJANGO_SUPERUSER_PASSWORD": "ComplexPass123!@#",
+        }
+        with patch.dict(os.environ, env_vars):
+            call_command("ensure_superuser")
+            admin = User.objects.get(username="auto_admin")
+            self.assertTrue(admin.is_superuser)
+            self.assertTrue(admin.is_staff)
+            self.assertEqual(admin.role, User.Role.ADMIN)
+
+            # Calling again should be a safe no-op
+            call_command("ensure_superuser")
+            self.assertEqual(User.objects.filter(username="auto_admin").count(), 1)
+
+        # Even if env vars change to a different username/email/password, existing superuser is untouched
+        with patch.dict(os.environ, {
+            "DJANGO_SUPERUSER_USERNAME": "another_admin",
+            "DJANGO_SUPERUSER_EMAIL": "another@example.com",
+            "DJANGO_SUPERUSER_PASSWORD": "DifferentPass123!@#",
+        }):
+            call_command("ensure_superuser")
+            self.assertFalse(User.objects.filter(username="another_admin").exists())
+            admin.refresh_from_db()
+            self.assertEqual(admin.email, "auto_admin@example.com")
+            self.assertTrue(admin.check_password("ComplexPass123!@#"))
+
+    def test_custom_404_and_500_views(self):
+        """Custom 404 and 500 error handlers render non-empty responses with proper status codes."""
+        from django.test import RequestFactory
+        from home.views import custom_404_view, custom_500_view
+
+        resp_404 = self.client.get("/this-page-does-not-exist-404/")
+        self.assertEqual(resp_404.status_code, 404)
+        self.assertContains(resp_404, "Page Not Found", status_code=404)
+
+        req = RequestFactory().get("/trigger-500/")
+        resp_500 = custom_500_view(req)
+        self.assertEqual(resp_500.status_code, 500)
+        self.assertIn(b"Something Went Wrong", resp_500.content)
+
 
 class StudentDashboardTests(TestCase):
     def setUp(self):

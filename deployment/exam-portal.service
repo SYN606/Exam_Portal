@@ -1,0 +1,28 @@
+[Unit]
+Description=Exam Portal Service
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=/var/www/exam-portal
+EnvironmentFile=/var/www/exam-portal/.env
+Environment="PATH=/var/www/exam-portal/.venv/bin:/usr/local/bin:/usr/bin:/bin"
+Environment="GUNICORN_BIND=unix:/run/exam-portal/exam-portal.sock"
+RuntimeDirectory=exam-portal
+RuntimeDirectoryMode=0755
+
+ExecStart=/var/www/exam-portal/entrypoint.sh
+
+Restart=always
+RestartSec=5
+KillMode=mixed
+TimeoutStopSec=30
+
+# Hardening
+PrivateTmp=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

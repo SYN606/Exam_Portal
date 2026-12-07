@@ -1,10 +1,35 @@
+import logging
 from django.shortcuts import render, redirect
 from django.views import View
 from django.contrib.auth import login as auth_login, logout as auth_logout, authenticate
 from django.contrib import messages
+from django.core.cache import cache
 
 from home.models import User
 from home.forms import LoginForm, RegisterForm, ResetPasswordStep1Form, ResetPasswordStep2Form
+
+logger = logging.getLogger(__name__)
+
+
+def _get_client_ip(request) -> str:
+    xff = request.META.get("HTTP_X_FORWARDED_FOR")
+    if xff:
+        return xff.split(",")[0].strip()
+    return request.META.get("REMOTE_ADDR", "unknown")
+
+
+def _is_rate_limited(key: str, limit: int, timeout: int) -> bool:
+    attempts = cache.get(key, 0)
+    return attempts >= limit
+
+
+def _record_failed_attempt(key: str, timeout: int) -> None:
+    if cache.add(key, 1, timeout=timeout):
+        return
+    try:
+        cache.incr(key)
+    except ValueError:
+        cache.set(key, 1, timeout=timeout)
 
 
 class RegisterView(View):
@@ -60,6 +85,12 @@ class LoginView(View):
 
         form = LoginForm(request.POST)
         username = request.POST.get("username", "").strip()
+        rate_key = f"login_fail:{_get_client_ip(request)}:{username.lower()}"
+
+        if _is_rate_limited(rate_key, limit=10, timeout=300):
+            logger.warning("Rate limited login attempt for username=%s ip=%s", username, _get_client_ip(request))
+            messages.error(request, "Too many failed login attempts. Please try again in a few minutes.")
+            return render(request, self.template_name, {"username": username})
 
         if form.is_valid():
             username = form.cleaned_data["username"]
@@ -67,10 +98,14 @@ class LoginView(View):
             user = authenticate(request, username=username, password=password)
 
             if user is not None:
+                cache.delete(rate_key)
                 auth_login(request, user)
+                logger.info("User logged in: username=%s ip=%s", user.username, _get_client_ip(request))
                 messages.success(request, f"Welcome back, {user.username}!")
                 return redirect("home:homepage")
 
+        _record_failed_attempt(rate_key, timeout=300)
+        logger.warning("Failed login attempt for username=%s ip=%s", username, _get_client_ip(request))
         messages.error(request, "Invalid username or password")
         return render(request, self.template_name, {"username": username})
 
@@ -121,6 +156,7 @@ class SecurityResetPasswordView(View):
                 })
 
             question_label = user.get_security_question_display()
+            request.session["reset_username"] = username
             return render(
                 request, self.template_name, {
                     "step": 2,
@@ -130,7 +166,18 @@ class SecurityResetPasswordView(View):
 
         # STEP 2: Validate security answer and process new password
         elif step == "2":
-            username = request.POST.get("username", "").strip()
+            session_username = request.session.get("reset_username")
+            posted_username = request.POST.get("username", "").strip()
+            if not session_username or (posted_username and posted_username != session_username):
+                messages.error(request, "Password reset session expired. Please start over.")
+                return redirect("home:reset-password")
+
+            username = session_username
+            rate_key = f"reset_fail:{_get_client_ip(request)}:{username.lower()}"
+            if _is_rate_limited(rate_key, limit=5, timeout=900):
+                messages.error(request, "Too many failed recovery attempts. Please try again later.")
+                return redirect("home:reset-password")
+
             user = User.objects.filter(username=username).first()
             question_label = (user.get_security_question_display()
                               if user and user.security_question else "")
@@ -155,13 +202,18 @@ class SecurityResetPasswordView(View):
             new_password = form.cleaned_data["new_password"]
 
             if user.check_security_answer(security_answer):
+                cache.delete(rate_key)
+                request.session.pop("reset_username", None)
                 user.set_password(new_password)
                 user.save()
+                logger.info("Password reset succeeded for username=%s ip=%s", user.username, _get_client_ip(request))
                 messages.success(
                     request,
                     "Password reset successfully! You can now log in.")
                 return redirect("home:login")
             else:
+                _record_failed_attempt(rate_key, timeout=900)
+                logger.warning("Failed password reset security answer for username=%s ip=%s", username, _get_client_ip(request))
                 messages.error(request, "Incorrect security answer.")
                 return render(
                     request, self.template_name, {

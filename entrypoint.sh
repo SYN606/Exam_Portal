@@ -2,36 +2,47 @@
 
 set -e
 
-# Wait for Database (optional, ensures DB is up before running migrations)
-if [ -n "$DATABASE_HOST" ]; then
-    echo "Waiting for database ($DATABASE_HOST)..."
-    while ! nc -z "$DATABASE_HOST" "${DATABASE_PORT:-5432}"; do
-      sleep 0.5
+ENV="${ENV:-development}"
+PORT="${PORT:-8000}"
+
+# Wait for Database (supports either POSTGRES_HOST or DATABASE_HOST)
+DB_HOST="${POSTGRES_HOST:-$DATABASE_HOST}"
+DB_PORT="${POSTGRES_PORT:-${DATABASE_PORT:-5432}}"
+
+if [ -n "$DB_HOST" ]; then
+    echo "Waiting for database ($DB_HOST:$DB_PORT)..."
+    while ! nc -z "$DB_HOST" "$DB_PORT"; do
+        sleep 0.5
     done
     echo "Database ready!"
 fi
 
+echo "Running in '$ENV' mode..."
+
 echo "Applying database migrations..."
 python manage.py migrate --no-input
 
-echo "Collecting static files..."
-python manage.py collectstatic --no-input
+echo "Checking automatic superuser configuration..."
+python manage.py ensure_superuser
 
-# Automatic Superuser Creation
-if [ -n "$DJANGO_SUPERUSER_USERNAME" ] && \
-   [ -n "$DJANGO_SUPERUSER_EMAIL" ] && \
-   [ -n "$DJANGO_SUPERUSER_PASSWORD" ]; then
-
-    echo "Ensuring superuser exists..."
-    python manage.py createsuperuser \
-        --no-input \
-        --username "$DJANGO_SUPERUSER_USERNAME" \
-        --email "$DJANGO_SUPERUSER_EMAIL" || echo "Superuser already exists."
+# Allow custom commands (e.g., docker compose run web python manage.py test)
+if [ "$#" -gt 0 ]; then
+    exec "$@"
 fi
 
-echo "Starting Gunicorn server..."
-exec gunicorn examportal.wsgi:application \
-    --bind 0.0.0.0:8000 \
-    --workers 3 \
-    --access-logfile - \
-    --error-logfile -
+if [ "$ENV" = "production" ]; then
+    echo "Collecting static files..."
+    python manage.py collectstatic --no-input
+
+    BIND_ADDR="${GUNICORN_BIND:-0.0.0.0:$PORT}"
+    echo "Starting Gunicorn production server on $BIND_ADDR..."
+    exec gunicorn examportal.wsgi:application \
+        --bind "$BIND_ADDR" \
+        --workers "${GUNICORN_WORKERS:-3}" \
+        --timeout "${GUNICORN_TIMEOUT:-60}" \
+        --access-logfile - \
+        --error-logfile -
+else
+    echo "Starting Django development server on 0.0.0.0:$PORT..."
+    exec python manage.py runserver "0.0.0.0:$PORT"
+fi

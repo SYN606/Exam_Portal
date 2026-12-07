@@ -1,41 +1,113 @@
 import csv
 import io
+import logging
 from typing import Any
 
 from django.contrib import admin, messages
 from django.db import transaction
-from django.db.models import QuerySet
+from django.db.models import Count, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.urls import path
+from unfold.admin import ModelAdmin, TabularInline
+from unfold.decorators import display
 
 from .models import Exam, Option, Participant, Question
 
+logger = logging.getLogger(__name__)
+MAX_CSV_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
+_CSV_FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _sanitize_csv_cell(value: Any) -> str:
+    text = "" if value is None else str(value)
+    if text.startswith(_CSV_FORMULA_PREFIXES):
+        return f"'{text}"
+    return text
+
 
 # INLINE OPTION ADMIN
-class OptionInline(admin.TabularInline):
+class OptionInline(TabularInline):
     model = Option
     extra = 4
+    tab = True
 
 
 # EXAM ADMIN
 @admin.register(Exam)
-class ExamAdmin(admin.ModelAdmin):
-    list_display = ("title", "created_by", "is_active", "total_questions",
-                    "duration")
+class ExamAdmin(ModelAdmin):
+    list_display = (
+        "title",
+        "created_by",
+        "status_badge",
+        "total_questions",
+        "participant_count",
+        "duration_display",
+        "marking_scheme",
+    )
     list_filter = ("is_active", "created_at")
+    list_filter_submit = True
     search_fields = ("title", "description")
-    list_editable = ("is_active", )
-    readonly_fields = ("created_by", )
+    readonly_fields = ("created_by", "created_at")
+    list_select_related = ("created_by",)
+
+    fieldsets = (
+        (
+            "Exam Details",
+            {
+                "fields": ("title", "description", "is_active"),
+            },
+        ),
+        (
+            "Timing & Scoring",
+            {
+                "fields": (
+                    "duration",
+                    ("marks_per_question", "negative_marks"),
+                    ("start_time", "end_time"),
+                ),
+            },
+        ),
+        (
+            "Ownership",
+            {
+                "classes": ("collapse",),
+                "fields": ("created_by", "created_at"),
+            },
+        ),
+    )
+
+    @display(
+        description="Status",
+        ordering="is_active",
+        label={True: "success", False: "danger"},
+    )
+    def status_badge(self, obj: Exam) -> tuple[bool, str]:
+        return obj.is_active, "Active" if obj.is_active else "Inactive"
+
+    @admin.display(description="Duration", ordering="duration")
+    def duration_display(self, obj: Exam) -> str:
+        return f"{obj.duration} mins"
+
+    @admin.display(description="Marking")
+    def marking_scheme(self, obj: Exam) -> str:
+        return f"+{obj.marks_per_question} / -{obj.negative_marks}"
+
+    @admin.display(description="Attempts", ordering="attempt_count")
+    def participant_count(self, obj: Exam) -> int:
+        return getattr(obj, "attempt_count", obj.participants.count())
 
     def save_model(self, request: HttpRequest, obj: Exam, form: Any,
                    change: bool) -> None:
-        if not obj.pk and not request.user.is_superuser:
+        if not obj.pk and not obj.created_by:
             obj.created_by = request.user  # type: ignore
         super().save_model(request, obj, form, change)
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Exam]:
-        qs = super().get_queryset(request)
+        qs = super().get_queryset(request).annotate(
+            question_count=Count("questions", distinct=True),
+            attempt_count=Count("participants", distinct=True),
+        )
         if request.user.is_superuser or getattr(request.user, "role",
                                                 "") == "ADMIN":
             return qs
@@ -44,19 +116,27 @@ class ExamAdmin(admin.ModelAdmin):
 
 # QUESTION ADMIN
 @admin.register(Question)
-class QuestionAdmin(admin.ModelAdmin):
-    list_display = ("short_text", "exam", "order")
-    list_filter = ("exam", )
-    search_fields = ("text", )
+class QuestionAdmin(ModelAdmin):
+    list_display = ("short_text", "exam", "order", "option_count")
+    list_filter = ("exam",)
+    list_filter_submit = True
+    list_select_related = ("exam",)
+    search_fields = ("text", "exam__title")
     inlines = [OptionInline]
     change_list_template = "admin/question_changelist.html"
 
     @admin.display(description="Question")
     def short_text(self, obj: Question) -> str:
-        return obj.text[:50]
+        return f"{obj.text[:70]}..." if len(obj.text) > 70 else obj.text
+
+    @admin.display(description="Options", ordering="opt_count")
+    def option_count(self, obj: Question) -> int:
+        return getattr(obj, "opt_count", obj.options.count())
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Question]:
-        qs = super().get_queryset(request)
+        qs = super().get_queryset(request).annotate(
+            opt_count=Count("options", distinct=True)
+        )
         if request.user.is_superuser or getattr(request.user, "role",
                                                 "") == "ADMIN":
             return qs
@@ -96,6 +176,11 @@ class QuestionAdmin(admin.ModelAdmin):
             if not csv_file.name.endswith(".csv"):
                 messages.error(
                     request, "Invalid file format. Please upload a .csv file.")
+                return redirect(request.path)
+
+            if csv_file.size and csv_file.size > MAX_CSV_UPLOAD_BYTES:
+                messages.error(
+                    request, "CSV file is too large. Maximum allowed size is 5 MB.")
                 return redirect(request.path)
 
             exam = Exam.objects.filter(id=exam_id).first()
@@ -200,10 +285,11 @@ class QuestionAdmin(admin.ModelAdmin):
                     "Encoding error: Please ensure the CSV file is UTF-8 encoded.",
                 )
                 return redirect(request.path)
-            except Exception as e:
+            except Exception:
+                logger.exception("Unexpected error during CSV question import")
                 messages.error(
                     request,
-                    f"An unexpected error occurred during import: {str(e)}")
+                    "An unexpected error occurred during import. Please check the file and try again.")
                 return redirect(request.path)
 
         if request.user.is_superuser or getattr(request.user, "role",
@@ -223,13 +309,47 @@ class QuestionAdmin(admin.ModelAdmin):
 
 # PARTICIPANT ADMIN
 @admin.register(Participant)
-class ParticipantAdmin(admin.ModelAdmin):
-    list_display = ("user", "exam", "score", "exam_date", "is_submitted")
+class ParticipantAdmin(ModelAdmin):
+    list_display = (
+        "user",
+        "exam",
+        "score",
+        "breakdown_display",
+        "warning_count",
+        "status_badge",
+        "exam_date",
+    )
     list_filter = ("exam", "is_submitted")
-    search_fields = ("user__username", "user__email")
+    list_filter_submit = True
+    search_fields = ("user__username", "user__email", "exam__title")
+    list_select_related = ("user", "exam")
+    readonly_fields = (
+        "user",
+        "exam",
+        "score",
+        "total_correct",
+        "total_wrong",
+        "total_unanswered",
+        "warning_count",
+        "proctoring_log",
+        "started_at",
+        "submitted_at",
+    )
     actions = ["export_as_csv"]
 
-    @admin.display(description="Date")
+    @admin.display(description="C / W / S")
+    def breakdown_display(self, obj: Participant) -> str:
+        return f"{obj.total_correct} / {obj.total_wrong} / {obj.total_unanswered}"
+
+    @display(
+        description="Status",
+        ordering="is_submitted",
+        label={True: "success", False: "warning"},
+    )
+    def status_badge(self, obj: Participant) -> tuple[bool, str]:
+        return obj.is_submitted, "Submitted" if obj.is_submitted else "In Progress"
+
+    @admin.display(description="Date", ordering="started_at")
     def exam_date(self, obj: Participant) -> Any:
         return obj.started_at.date() if obj.started_at else None
 
@@ -240,7 +360,7 @@ class ParticipantAdmin(admin.ModelAdmin):
             return qs
         return qs.filter(exam__created_by=request.user)
 
-    @admin.action(description="Export selected participants")
+    @admin.action(description="Export selected participants as CSV")
     def export_as_csv(self, request: HttpRequest,
                       queryset: QuerySet[Participant]) -> HttpResponse:
         response = HttpResponse(content_type="text/csv")
@@ -250,12 +370,12 @@ class ParticipantAdmin(admin.ModelAdmin):
         writer = csv.writer(response)
         writer.writerow(["Username", "Exam", "Score", "Date", "Submitted"])
 
-        for participant in queryset:
+        for participant in queryset.select_related("user", "exam"):
             date_val = (participant.started_at.date()
                         if participant.started_at else "")
             writer.writerow([
-                participant.user.username if participant.user else "",
-                participant.exam.title if participant.exam else "",
+                _sanitize_csv_cell(participant.user.username if participant.user else ""),
+                _sanitize_csv_cell(participant.exam.title if participant.exam else ""),
                 participant.score,
                 date_val,
                 participant.is_submitted,

@@ -1,13 +1,14 @@
 import os
 from pathlib import Path
-from .jazzmin import * 
+from .unfold import *
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent.parent
 
 # APPS
 INSTALLED_APPS = [
-    'jazzmin',
+    'unfold',
+    'unfold.contrib.filters',
     'django.contrib.admin',
     'django.contrib.auth',
     'django.contrib.contenttypes',

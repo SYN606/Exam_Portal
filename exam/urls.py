@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     HomeView,
+    RecordWarningView,
     ResultPageView,
     SaveAnswerView,
     StartExamView,
@@ -22,4 +23,5 @@ urlpatterns = [
     # AJAX Endpoints
     path("api/save-answer/", SaveAnswerView.as_view(), name="save_answer"),
     path("api/submit/", SubmitExamView.as_view(), name="submit_exam"),
+    path("api/warning/", RecordWarningView.as_view(), name="record_warning"),
 ]

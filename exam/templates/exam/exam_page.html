@@ -203,7 +203,7 @@ function examApp() {
         timeLeft: {{ remaining_seconds }},
         timerInterval: null,
         devtoolsCheckInterval: null,
-        warningCount: 0,
+        warningCount: {{ initial_warning_count|default:0 }},
         maxWarnings: 3,
         lastBlurTime: 0,
         showWarningModal: false,
@@ -238,6 +238,8 @@ function examApp() {
             return 'bg-white text-gray-700 border border-gray-200 hover:bg-indigo-50 hover:text-indigo-600 font-medium';
         },
 
+        saveStatus: 'saved',
+
         selectOption(optionId) {
             const qid = this.currentQuestion.id;
             this.userAnswers[qid] = optionId;
@@ -245,11 +247,6 @@ function examApp() {
         },
 
         saveAndNext() {
-            const qid = this.currentQuestion.id;
-            const selectedOpt = this.userAnswers[qid];
-            if (selectedOpt) {
-                this.saveAnswerAjax(qid, selectedOpt);
-            }
             if (this.currentIndex + 1 < this.questions.length) {
                 this.currentIndex++;
             }
@@ -259,7 +256,8 @@ function examApp() {
             this.currentIndex = idx;
         },
 
-        saveAnswerAjax(qid, optId) {
+        saveAnswerAjax(qid, optId, attempt = 0) {
+            this.saveStatus = 'saving';
             fetch("{% url 'exam:save_answer' %}", {
                 method: "POST",
                 headers: {
@@ -271,7 +269,18 @@ function examApp() {
                     question_id: qid,
                     selected_option: optId
                 })
-            }).catch(() => {});
+            })
+            .then(res => {
+                if (!res.ok) throw new Error('Save failed');
+                this.saveStatus = 'saved';
+            })
+            .catch(() => {
+                if (attempt < 2 && !this.isSubmitting) {
+                    setTimeout(() => this.saveAnswerAjax(qid, optId, attempt + 1), 1500);
+                } else {
+                    this.saveStatus = 'error';
+                }
+            });
         },
 
         submitExam(reason = "") {
@@ -314,21 +323,54 @@ function examApp() {
         handleSuspiciousActivity(reason, immediate = false) {
             if (this.isSubmitting) return;
 
-            if (immediate) {
-                this.submitExam(`Suspicious Activity: ${reason}`);
-                return;
-            }
-
             const now = Date.now();
-            if (now - this.lastBlurTime < 1500) return;
+            if (!immediate && now - this.lastBlurTime < 1500) return;
             this.lastBlurTime = now;
 
-            this.warningCount++;
-            if (this.warningCount >= this.maxWarnings) {
-                this.submitExam(`Auto-submitted: Exceeded maximum allowed window/tab switches (${this.maxWarnings}/${this.maxWarnings}).`);
-            } else {
-                this.showWarningModal = true;
+            if (immediate) {
+                this.isSubmitting = true;
+                this.submitReason = `Suspicious Activity: ${reason}`;
             }
+
+            fetch("{% url 'exam:record_warning' %}", {
+                method: "POST",
+                headers: {
+                    'Content-Type': 'application/json',
+                    'X-CSRFToken': this.csrfToken
+                },
+                body: JSON.stringify({
+                    participant_id: this.participantId,
+                    reason: reason,
+                    immediate: immediate
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                if (typeof data.warning_count === 'number') {
+                    this.warningCount = data.warning_count;
+                } else {
+                    this.warningCount++;
+                }
+
+                if (data.auto_submitted) {
+                    this.isSubmitting = true;
+                    clearInterval(this.timerInterval);
+                    if (this.devtoolsCheckInterval) {
+                        clearInterval(this.devtoolsCheckInterval);
+                    }
+                    window.location.href = data.redirect_url || "{% url 'exam:result_page' participant_id=participant_id %}";
+                } else {
+                    this.showWarningModal = true;
+                }
+            })
+            .catch(() => {
+                this.warningCount++;
+                if (immediate || this.warningCount >= this.maxWarnings) {
+                    this.submitExam(`Auto-submitted: ${reason}`);
+                } else {
+                    this.showWarningModal = true;
+                }
+            });
         },
 
         handleKeydown(e) {

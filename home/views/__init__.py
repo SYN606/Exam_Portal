@@ -1,5 +1,5 @@
 from .auth import LoginView, LogoutView, RegisterView, SecurityResetPasswordView
-from .base import AboutView, ContactView, FAQView, HomePageView, custom_404_view
+from .base import AboutView, ContactView, FAQView, HomePageView, custom_404_view, custom_500_view
 from .student import StudentDashboardView, StudentExamDetailView, StudentExamHistoryView
 
 __all__ = [
@@ -14,5 +14,6 @@ __all__ = [
     "LoginView",
     "LogoutView",
     "SecurityResetPasswordView",
-    "custom_404_view"
+    "custom_404_view",
+    "custom_500_view",
 ]

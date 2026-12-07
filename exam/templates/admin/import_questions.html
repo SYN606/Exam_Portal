@@ -2,106 +2,84 @@
 {% load i18n admin_urls static %}
 
 {% block breadcrumbs %}
-<div class="breadcrumbs">
-  <a href="{% url 'admin:index' %}">{% translate 'Home' %}</a>
-  &rsaquo; <a href="{% url 'admin:app_list' app_label=opts.app_label %}">{{ opts.app_config.verbose_name }}</a>
-  &rsaquo; <a href="{% url opts|admin_urlname:'changelist' %}">{{ opts.verbose_name_plural|capfirst }}</a>
-  &rsaquo; {% translate 'Import CSV' %}
+<div class="px-4 lg:px-12 py-3 text-xs text-base-500 dark:text-base-400 flex items-center gap-2">
+  <a href="{% url 'admin:index' %}" class="hover:text-primary-600">{% translate 'Home' %}</a>
+  <span>/</span>
+  <a href="{% url 'admin:app_list' app_label=opts.app_label %}" class="hover:text-primary-600">{{ opts.app_config.verbose_name }}</a>
+  <span>/</span>
+  <a href="{% url opts|admin_urlname:'changelist' %}" class="hover:text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a>
+  <span>/</span>
+  <span class="text-base-900 dark:text-base-100 font-medium">{% translate 'Import CSV' %}</span>
 </div>
 {% endblock %}
 
 {% block content %}
-<div class="container-fluid py-3">
-  <div class="row justify-content-center">
-    <div class="col-12 col-md-8 col-lg-6">
-      
-      <div class="card shadow-sm border-0 rounded-lg">
-        <div class="card-header bg-white border-bottom py-3">
-          <h3 class="card-title font-weight-bold text-dark mb-0">
-            <i class="fas fa-file-import text-indigo mr-2"></i> Bulk Import Questions
-          </h3>
+<div class="max-w-2xl mx-auto">
+  <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+    <div class="border-b border-base-200 dark:border-base-800 px-6 py-4 flex items-center gap-2.5">
+      <span class="material-symbols-outlined text-primary-600 text-xl">upload_file</span>
+      <h2 class="text-base font-semibold text-base-900 dark:text-base-100">
+        Bulk Import Questions
+      </h2>
+    </div>
+
+    <div class="p-6 space-y-6">
+      <p class="text-sm text-base-600 dark:text-base-400">
+        Upload a UTF-8 CSV file (max 5 MB) to import multiple questions and answer options into an existing exam.
+      </p>
+
+      <form method="post" enctype="multipart/form-data" class="space-y-5">
+        {% csrf_token %}
+
+        <div>
+          <label for="exam_id" class="block text-sm font-medium text-base-900 dark:text-base-100 mb-1.5">
+            Target Exam <span class="text-red-500">*</span>
+          </label>
+          <select name="exam_id" id="exam_id" required
+                  class="w-full rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-3 py-2 text-sm text-base-900 dark:text-base-100 focus:border-primary-500 focus:outline-none">
+            <option value="" disabled selected>-- Select an Exam --</option>
+            {% for exam in exams %}
+              <option value="{{ exam.id }}">{{ exam.title }}</option>
+            {% endfor %}
+          </select>
         </div>
 
-        <div class="card-body p-4">
-          <p class="text-muted mb-4">
-            Upload a structured CSV file to import multiple questions and answer choices simultaneously into an existing exam.
-          </p>
-
-          <form method="post" enctype="multipart/form-data">
-            {% csrf_token %}
-
-            <!-- EXAM SELECTION -->
-            <div class="form-group mb-4">
-              <label for="exam_id" class="font-weight-bold text-dark">
-                Target Exam <span class="text-danger">*</span>
-              </label>
-              <select name="exam_id" id="exam_id" class="form-control custom-select" required>
-                <option value="" disabled selected>-- Select an Exam --</option>
-                {% for exam in exams %}
-                  <option value="{{ exam.id }}">{{ exam.title }}</option>
-                {% endfor %}
-              </select>
-            </div>
-
-            <!-- FILE UPLOAD -->
-            <div class="form-group mb-4">
-              <label for="csv_file" class="font-weight-bold text-dark">
-                CSV Document <span class="text-danger">*</span>
-              </label>
-              <div class="custom-file">
-                <input type="file" name="csv_file" id="csv_file" class="custom-file-input" accept=".csv" required>
-                <label class="custom-file-label" for="csv_file">Choose file...</label>
-              </div>
-            </div>
-
-            <!-- FORMAT SPECIFICATION -->
-            <div class="callout callout-info bg-light border-left-indigo p-3 mb-4 rounded">
-              <h5 class="text-indigo font-weight-bold h6 mb-2">
-                <i class="fas fa-info-circle mr-1"></i> Expected CSV Format
-              </h5>
-              <p class="text-muted small mb-2">Columns must follow this order precisely:</p>
-              
-              <code class="d-block p-2 bg-white rounded border border-light text-dark font-weight-bold mb-2">
-                question,option_a,option_b,option_c,option_d,correct_option
-              </code>
-              
-              <p class="text-muted small mb-1">Example row:</p>
-              <code class="d-block p-2 bg-white rounded border border-light text-secondary">
-                What is 2+2?,1,2,3,4,D
-              </code>
-            </div>
-
-            <!-- ACTION BUTTONS -->
-            <div class="d-flex align-items-center justify-content-end gap-2 pt-2">
-              <a href="{% url opts|admin_urlname:'changelist' %}" class="btn btn-outline-secondary mr-2">
-                <i class="fas fa-times mr-1"></i> Cancel
-              </a>
-              <button type="submit" class="btn btn-indigo text-white font-weight-bold px-4">
-                <i class="fas fa-file-upload mr-1"></i> Process & Import
-              </button>
-            </div>
-
-          </form>
+        <div>
+          <label for="csv_file" class="block text-sm font-medium text-base-900 dark:text-base-100 mb-1.5">
+            CSV Document <span class="text-red-500">*</span>
+          </label>
+          <input type="file" name="csv_file" id="csv_file" accept=".csv" required
+                 class="block w-full text-sm text-base-700 dark:text-base-200 file:mr-4 file:rounded-default file:border-0 file:bg-primary-50 dark:file:bg-primary-950 file:px-4 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:text-primary-300 hover:file:bg-primary-100">
         </div>
-      </div>
 
+        <div class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-2">
+          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
+            <span class="material-symbols-outlined text-base">info</span>
+            Expected CSV Format
+          </div>
+          <p class="text-xs text-base-600 dark:text-base-400">Required column headers:</p>
+          <code class="block rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-900 dark:text-base-100">
+            question,option_a,option_b,option_c,option_d,correct_option
+          </code>
+          <p class="text-xs text-base-600 dark:text-base-400">Example row:</p>
+          <code class="block rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-600 dark:text-base-300">
+            What is 2+2?,1,2,3,4,D
+          </code>
+        </div>
+
+        <div class="flex items-center justify-end gap-3 pt-2 border-t border-base-200 dark:border-base-800">
+          <a href="{% url opts|admin_urlname:'changelist' %}"
+             class="rounded-default border border-base-300 dark:border-base-700 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+            Cancel
+          </a>
+          <button type="submit"
+                  class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition">
+            <span class="material-symbols-outlined text-base">publish</span>
+            Process &amp; Import
+          </button>
+        </div>
+      </form>
     </div>
   </div>
 </div>
-
-<script>
-  // Bootstrap custom file input handler to show filename on select
-  document.addEventListener('DOMContentLoaded', function () {
-    var fileInput = document.getElementById('csv_file');
-    if (fileInput) {
-      fileInput.addEventListener('change', function (e) {
-        var fileName = e.target.files[0] ? e.target.files[0].name : 'Choose file...';
-        var label = e.target.nextElementSibling;
-        if (label) {
-          label.textContent = fileName;
-        }
-      });
-    }
-  });
-</script>
 {% endblock %}

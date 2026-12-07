@@ -10,11 +10,11 @@ django==6.1 \
     --hash=sha256:6c132cd980c9392b06807d4ca52d72530d631dc65a85d9dacede00a780cefbbe \
     --hash=sha256:86a2aacd59b817e4d6ac2ebfe22356c58f66f7b24e503f71b7c2fead677ee48b
     # via
-    #   django-jazzmin
+    #   django-unfold
     #   exam-portal
-django-jazzmin==3.0.5 \
-    --hash=sha256:578fb1fc0a1b7e3b8472d2692ace60b1584ccd937c3828e2c9a89bdf94067f94 \
-    --hash=sha256:7e39b029bddbb60f3aaf9897bd009f39f8f2bdc8a7d86beed1e943706dd79692
+django-unfold==0.111.0 \
+    --hash=sha256:ef4f9b2b75bd51f8d8c5d9fb8c7ce40e349921c7d2bb79b739dd58a9db7f7308 \
+    --hash=sha256:f7b85a9e1154d263679570d4146a72ef8faddca335d739fe27fa67c025a5d622
     # via exam-portal
 gunicorn==26.2.0 \
     --hash=sha256:62b864895d9ebff0b2f9867ba04fe811c93121596540830c9c916d0769668447 \
