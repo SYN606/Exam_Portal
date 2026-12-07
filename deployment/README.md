@@ -25,9 +25,14 @@ This directory contains production deployment files for running **Exam Portal** 
    # Clone or copy project files into /var/www/exam-portal
    ```
 
-3. **Create the virtual environment & install dependencies:**
+3. **Create the virtual environment & install dependencies (using `uv` or `python3`):**
    ```bash
    cd /var/www/exam-portal
+
+   # Option A: Using uv (recommended)
+   uv sync --no-dev --frozen
+
+   # Option B: Using standard Python venv + pip
    python3 -m venv .venv
    .venv/bin/pip install -r requirements.txt
    ```
