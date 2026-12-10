@@ -2,8 +2,36 @@
 
 set -e
 
-ENV="${ENV:-development}"
 PORT="${PORT:-8000}"
+
+# Ask user for mode when running interactively (non-interactive falls back to ENV or development)
+if [ -t 0 ]; then
+    echo "========================================"
+    echo "  Exam Portal Startup"
+    echo "========================================"
+    echo "Select mode to run:"
+    echo "  1) Development mode (dev)"
+    echo "  2) Production mode (prod)"
+    printf "Enter choice [1/2] (default: %s): " "${ENV:-development}"
+    read -r mode_choice || true
+    case "$mode_choice" in
+        2|prod|production|PROD|PRODUCTION)
+            ENV="production"
+            ;;
+        1|dev|development|DEV|DEVELOPMENT)
+            ENV="development"
+            ;;
+        "")
+            ENV="${ENV:-development}"
+            ;;
+        *)
+            echo "Invalid selection '$mode_choice'. Please choose 1 (dev) or 2 (prod)." >&2
+            exit 1
+            ;;
+    esac
+else
+    ENV="${ENV:-development}"
+fi
 
 # Prefer local virtualenv if present
 if [ -d ".venv/bin" ]; then
@@ -25,8 +53,53 @@ find_uv() {
     return 1
 }
 
-# Ensure a Python environment with Django is available
-ensure_dependencies() {
+# Install python3-venv on Ubuntu/Debian if missing
+install_ubuntu_venv_pkg() {
+    if [ -f /etc/os-release ] && grep -qiE 'ubuntu|debian' /etc/os-release; then
+        echo "Detected Ubuntu/Debian. Installing python3-venv package..."
+        if [ "$(id -u)" -eq 0 ]; then
+            apt-get update -y && apt-get install -y python3-venv
+        elif command -v sudo >/dev/null 2>&1; then
+            sudo apt-get update -y && sudo apt-get install -y python3-venv
+        else
+            echo "Error: Root/sudo is required to install python3-venv." >&2
+            exit 1
+        fi
+    else
+        echo "Error: Python 'venv' module is not available. Please install it for your OS." >&2
+        exit 1
+    fi
+}
+
+setup_prod_env() {
+    if [ ! -f ".env" ]; then
+        echo "Error: '.env' file is required in production mode!" >&2
+        echo "Copy 'example.env' to '.env' and configure SECRET_KEY, ALLOWED_HOSTS, etc." >&2
+        exit 1
+    fi
+
+    # Fast path: Django is already importable (e.g. Docker container)
+    if command -v python >/dev/null 2>&1 && python -c "import django" >/dev/null 2>&1; then
+        return 0
+    fi
+    if command -v python3 >/dev/null 2>&1 && python3 -c "import django" >/dev/null 2>&1; then
+        return 0
+    fi
+
+    UV_BIN="$(find_uv || true)"
+    if [ -z "$UV_BIN" ]; then
+        echo "Error: 'uv' is required in production mode but was not found." >&2
+        echo "Install uv: curl -LsSf https://astral.sh/uv/install.sh | sudo env UV_INSTALL_DIR=/usr/local/bin sh" >&2
+        exit 1
+    fi
+
+    echo "Syncing production dependencies with uv ($UV_BIN)..."
+    export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
+    "$UV_BIN" sync --no-dev --frozen || "$UV_BIN" sync --no-dev
+    export PATH="$PWD/.venv/bin:$PATH"
+}
+
+setup_dev_env() {
     # Fast path: Django is already importable
     if command -v python >/dev/null 2>&1 && python -c "import django" >/dev/null 2>&1; then
         return 0
@@ -35,21 +108,53 @@ ensure_dependencies() {
         return 0
     fi
 
-    echo "Django not found in current environment. Syncing dependencies with uv..."
-
     UV_BIN="$(find_uv || true)"
-    if [ -z "$UV_BIN" ]; then
-        echo "Error: 'uv' not found on PATH (/usr/local/bin/uv, /usr/bin/uv, ~/.local/bin/uv)." >&2
-        echo "Install uv system-wide (e.g., sudo ln -sf \$(which uv) /usr/local/bin/uv) and restart." >&2
+    if [ -n "$UV_BIN" ]; then
+        echo "Using 'uv' to set up development environment..."
+        export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
+        "$UV_BIN" sync --frozen || "$UV_BIN" sync
+        export PATH="$PWD/.venv/bin:$PATH"
+        return 0
+    fi
+
+    if command -v python3 >/dev/null 2>&1; then
+        SYS_PY="$(command -v python3)"
+    elif command -v python >/dev/null 2>&1; then
+        SYS_PY="$(command -v python)"
+    else
+        echo "Error: Python is not installed on this system." >&2
         exit 1
     fi
 
-    export UV_CACHE_DIR="${UV_CACHE_DIR:-/tmp/uv-cache}"
-    "$UV_BIN" sync --no-dev --frozen || "$UV_BIN" sync --no-dev
+    echo "Found system Python: $SYS_PY"
+
+    if [ ! -x ".venv/bin/python" ]; then
+        echo "Creating virtual environment at $PWD/.venv..."
+        if ! "$SYS_PY" -m venv .venv 2>/dev/null; then
+            rm -rf .venv
+            install_ubuntu_venv_pkg
+            "$SYS_PY" -m venv .venv
+        fi
+    fi
+
     export PATH="$PWD/.venv/bin:$PATH"
+
+    if [ ! -x ".venv/bin/pip" ]; then
+        "$SYS_PY" -m ensurepip --upgrade 2>/dev/null || install_ubuntu_venv_pkg
+    fi
+
+    echo "Installing dependencies from requirements.txt..."
+    .venv/bin/pip install --upgrade pip
+    .venv/bin/pip install -r requirements.txt
 }
 
-ensure_dependencies
+echo "Running in '$ENV' mode..."
+
+if [ "$ENV" = "production" ]; then
+    setup_prod_env
+else
+    setup_dev_env
+fi
 
 # Select Python binary
 if command -v python >/dev/null 2>&1; then
@@ -75,7 +180,8 @@ if [ -n "$DB_HOST" ]; then
     echo "Database ready!"
 fi
 
-echo "Running in '$ENV' mode..."
+echo "Checking and creating migrations for 'home' and 'exam' apps..."
+"$PY_BIN" manage.py makemigrations home exam --no-input
 
 echo "Applying database migrations..."
 "$PY_BIN" manage.py migrate --no-input

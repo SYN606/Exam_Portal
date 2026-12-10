@@ -4,13 +4,28 @@ This directory contains production deployment files for running **Exam Portal** 
 
 ## Files
 
+- `setup.sh` — Full automated first-time server setup (system packages, `uv`, `.env`, `.venv`, `systemd`, and `nginx`).
 - `exam-portal.service` — `systemd` unit file for Gunicorn (binds to `/run/exam-portal/exam-portal.sock`).
-- `nginx-exam-portal.conf` — Nginx reverse proxy with HTTPS, `X-Forwarded-Proto`, static/media serving, and gzip.
-- `deploy.sh` — Idempotent script to install dependencies, run migrations, collect static files, and restart services.
+- `nginx-exam-portal.conf` — Nginx reverse proxy template with HTTPS, `X-Forwarded-Proto`, static/media serving, and gzip.
+- `deploy.sh` — Idempotent script to sync dependencies with `uv`, fix permissions, and restart services.
 
 ---
 
-## Initial Server Setup
+## Automated Setup (Recommended)
+
+Run `setup.sh` from your cloned repository on Ubuntu/Debian:
+
+```bash
+# HTTP setup (auto-detects server IP in ALLOWED_HOSTS):
+sudo bash deployment/setup.sh
+
+# Or with a domain + automatic Let's Encrypt HTTPS:
+sudo DOMAIN=exam.example.com CERTBOT_EMAIL=admin@example.com bash deployment/setup.sh
+```
+
+---
+
+## Manual Server Setup
 
 1. **Install system packages:**
    ```bash
