@@ -27,28 +27,76 @@ class StartExamView(LoginRequiredMixin, View):
         if exam.end_time and now > exam.end_time:
             return render(request, "exam/ended.html", {"exam": exam})
 
-        participant, created = Participant.objects.get_or_create(
-            user=request.user, exam=exam)
+        # Resume any in-progress attempt first
+        participant = (
+            Participant.objects.filter(
+                user=request.user, exam=exam, is_submitted=False
+            )
+            .order_by("-attempt_number")
+            .first()
+        )
+        created = False
+
+        if participant is None:
+            submitted_count = Participant.objects.filter(
+                user=request.user, exam=exam, is_submitted=True
+            ).count()
+
+            if exam.max_attempts is not None and submitted_count >= exam.max_attempts:
+                return render(
+                    request,
+                    "exam/already_submitted.html",
+                    {
+                        "exam": exam,
+                        "attempts_used": submitted_count,
+                        "max_attempts": exam.max_attempts,
+                    },
+                )
+
+            participant = Participant.objects.create(
+                user=request.user,
+                exam=exam,
+                attempt_number=submitted_count + 1,
+            )
+            created = True
 
         if created or not participant.started_at:
             participant.started_at = timezone.now()
             participant.save(update_fields=["started_at"])
 
-        if participant.is_submitted:
-            return render(request, "exam/already_submitted.html",
-                          {"exam": exam})
-
-        questions = list(
+        all_questions = list(
             Question.objects.filter(exam=exam).prefetch_related("options")
         )
 
-        if (created or not ParticipantAnswer.objects.filter(
-                participant=participant).exists()):
-            ParticipantAnswer.objects.bulk_create([
-                ParticipantAnswer(participant=participant, question=q)
-                for q in questions
-            ],
-                                                  ignore_conflicts=True)
+        # Deterministically shuffle question IDs per participant
+        rng = random.Random(
+            f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}"
+        )
+
+        existing_q_ids = list(
+            ParticipantAnswer.objects.filter(participant=participant).values_list(
+                "question_id", flat=True
+            )
+        )
+
+        if created or not existing_q_ids:
+            rng.shuffle(all_questions)
+            if exam.questions_to_serve and exam.questions_to_serve > 0:
+                questions = all_questions[: exam.questions_to_serve]
+            else:
+                questions = all_questions
+
+            ParticipantAnswer.objects.bulk_create(
+                [
+                    ParticipantAnswer(participant=participant, question=q)
+                    for q in questions
+                ],
+                ignore_conflicts=True,
+            )
+        else:
+            existing_set = set(existing_q_ids)
+            questions = [q for q in all_questions if q.pk in existing_set]
+            rng.shuffle(questions)
 
         elapsed = (timezone.now() - participant.started_at).total_seconds()
         remaining_seconds = max(0, exam.duration * 60 - int(elapsed))
@@ -59,23 +107,14 @@ class StartExamView(LoginRequiredMixin, View):
             participant.save(update_fields=["is_submitted", "submitted_at"])
             participant.calculate_score()
 
-            messages.error(request,
-                           "Time is up! Your exam has been submitted.")
+            messages.error(request, "Time is up! Your exam has been submitted.")
             return redirect("exam:result_page", participant_uuid=participant.uuid)
 
         saved_answers = dict(
             ParticipantAnswer.objects.filter(
-                participant=participant,
-                selected_option__isnull=False).values_list(
-                    "question_id", "selected_option_id"))
-
-        # Deterministically shuffle question IDs per participant so every user gets
-        # a unique order that stays stable across refreshes, without exposing the
-        # full question bank in the initial HTML (anti-scraping).
-        rng = random.Random(
-            f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}"
+                participant=participant, selected_option__isnull=False
+            ).values_list("question_id", "selected_option_id")
         )
-        rng.shuffle(questions)
 
         question_ids = [
             {"id": q.pk, "order": idx}
@@ -97,7 +136,9 @@ class StartExamView(LoginRequiredMixin, View):
             }
 
         return render(
-            request, "exam/exam_page.html", {
+            request,
+            "exam/exam_page.html",
+            {
                 "exam": exam,
                 "question_ids_json": json.dumps(question_ids),
                 "initial_question_json": json.dumps(initial_question),
@@ -105,4 +146,5 @@ class StartExamView(LoginRequiredMixin, View):
                 "participant_id": str(participant.uuid),
                 "remaining_seconds": int(remaining_seconds),
                 "initial_warning_count": participant.warning_count,
-            })
+            },
+        )

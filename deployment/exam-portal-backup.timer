@@ -1,0 +1,9 @@
+[Unit]
+Description=Run Exam Portal SQLite Hot Backup Daily
+
+[Timer]
+OnCalendar=daily
+Persistent=true
+
+[Install]
+WantedBy=timers.target

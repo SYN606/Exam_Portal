@@ -64,6 +64,7 @@ class ExamAdmin(ModelAdmin):
                 "fields": (
                     "duration",
                     ("marks_per_question", "negative_marks"),
+                    ("questions_to_serve", "max_attempts"),
                     ("start_time", "end_time"),
                 ),
             },

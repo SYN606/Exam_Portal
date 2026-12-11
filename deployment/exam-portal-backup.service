@@ -1,0 +1,8 @@
+[Unit]
+Description=Exam Portal SQLite Hot Backup
+
+[Service]
+Type=oneshot
+User=www-data
+Group=www-data
+ExecStart=/var/www/exam-portal/deployment/backup_db.sh

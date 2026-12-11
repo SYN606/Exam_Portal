@@ -2,6 +2,7 @@ from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Avg, Count, Sum
 from django.views.generic import DetailView, ListView
 from exam.models import Exam, Participant
+from exam.views.result import build_exam_result_context
 
 
 class StudentDashboardView(LoginRequiredMixin, ListView):
@@ -88,28 +89,6 @@ class StudentExamDetailView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         participant = context["participant"]
-
-        answers = list(participant.answers.select_related(
-            "question",
-            "selected_option"
-        ).prefetch_related("question__options").order_by("question__order", "id").all())
-
-        total_questions = participant.exam.questions.count()
-        total_marks = total_questions * participant.exam.marks_per_question
-        attempted = participant.total_correct + participant.total_wrong
-        accuracy = (
-            round((participant.total_correct / attempted) * 100, 1)
-            if attempted > 0 else 0.0
-        )
-        score_percent = (
-            round((participant.score / total_marks) * 100, 1)
-            if total_marks > 0 else 0.0
-        )
-
-        context["answers"] = answers
-        context["total_questions"] = total_questions
-        context["attempted_questions"] = attempted
-        context["accuracy"] = accuracy
-        context["score_percent"] = score_percent
+        context.update(build_exam_result_context(participant))
         return context
 

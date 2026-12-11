@@ -158,8 +158,8 @@
                     </span>
                     <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/15 text-indigo-100">
                         <i class="fas text-[10px]"
-                           :class="saveStatus === 'saving' ? 'fa-spinner fa-spin' : (saveStatus === 'error' ? 'fa-exclamation-circle text-red-300' : 'fa-check-circle text-emerald-300')"></i>
-                        <span x-text="saveStatus === 'saving' ? 'Saving...' : (saveStatus === 'error' ? 'Save failed' : 'Saved')"></span>
+                           :class="saveStatus === 'saving' ? 'fa-spinner fa-spin' : (saveStatus === 'offline' ? 'fa-wifi text-amber-300' : (saveStatus === 'error' ? 'fa-exclamation-circle text-red-300' : 'fa-check-circle text-emerald-300'))"></i>
+                        <span x-text="saveStatus === 'saving' ? 'Saving...' : (saveStatus === 'offline' ? 'Saved locally (offline)' : (saveStatus === 'error' ? 'Sync retrying...' : 'Saved'))"></span>
                     </span>
                 </div>
                 <h1 class="text-lg md:text-xl font-bold text-white tracking-tight">
@@ -249,7 +249,7 @@
                 </div>
 
                 <!-- ACTION BUTTONS (Desktop) -->
-                <div class="hidden lg:flex items-center justify-between pt-6 border-t border-gray-100">
+                <div class="hidden lg:flex items-center justify-between pt-6 border-t border-gray-100 gap-3">
                     <button @click="if (currentIndex > 0) goToQuestion(currentIndex - 1)"
                         :disabled="currentIndex === 0"
                         :class="currentIndex === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100'"
@@ -257,11 +257,20 @@
                         <i class="fas fa-chevron-left text-xs"></i> Previous
                     </button>
 
-                    <button @click="saveAndNext()"
-                        class="px-6 py-2.5 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 transition shadow-sm flex items-center gap-2">
-                        <span x-text="currentIndex + 1 === questions.length ? 'Last Question' : 'Save & Next'">Save &amp; Next</span>
-                        <i class="fas fa-arrow-right text-xs"></i>
-                    </button>
+                    <div class="flex items-center gap-3">
+                        <button type="button" @click="toggleMarkForReview()"
+                            :class="isMarked(currentQuestion.id) ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'"
+                            class="px-4 py-2.5 text-sm font-semibold border rounded-xl transition flex items-center gap-2">
+                            <i class="fas fa-bookmark text-xs"></i>
+                            <span x-text="isMarked(currentQuestion.id) ? 'Marked for Review' : 'Mark for Review'">Mark for Review</span>
+                        </button>
+
+                        <button @click="saveAndNext()"
+                            class="px-6 py-2.5 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 transition shadow-sm flex items-center gap-2">
+                            <span x-text="currentIndex + 1 === questions.length ? 'Last Question' : 'Save & Next'">Save &amp; Next</span>
+                            <i class="fas fa-arrow-right text-xs"></i>
+                        </button>
+                    </div>
                 </div>
             </div>
 
@@ -301,6 +310,10 @@
                 <div class="flex items-center gap-2">
                     <span class="w-3.5 h-3.5 rounded bg-white border border-gray-300 dark:border-gray-600"></span>
                     <span>Unattempted</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="w-3.5 h-3.5 rounded bg-purple-600"></span>
+                    <span>Marked for Review</span>
                 </div>
                 <div class="flex items-center gap-2">
                     <span class="w-3.5 h-3.5 rounded bg-indigo-600"></span>
@@ -368,6 +381,13 @@
                 <span x-text="(currentIndex + 1) + '/' + questions.length"></span>
             </button>
 
+            <button type="button" @click="toggleMarkForReview()"
+                :aria-label="isMarked(currentQuestion.id) ? 'Unmark review' : 'Mark for review'"
+                :class="isMarked(currentQuestion.id) ? 'bg-purple-600 text-white' : 'bg-purple-50 text-purple-700 border border-purple-200'"
+                class="px-3 py-2.5 text-xs font-semibold rounded-xl flex items-center gap-1">
+                <i class="fas fa-bookmark"></i>
+            </button>
+
             <button @click="saveAndNext()"
                 class="px-4 py-2.5 bg-emerald-600 text-white font-semibold text-xs rounded-xl flex items-center gap-1.5 shadow-xs">
                 <span>Next</span>
@@ -382,19 +402,38 @@
 {% block extra_scripts %}
 <script>
 function examApp() {
+    const participantId = '{{ participant_id }}';
     const initialQ = JSON.parse('{{ initial_question_json|escapejs }}');
     const cache = {};
     if (initialQ && initialQ.id) {
         cache[initialQ.id] = initialQ;
     }
 
+    const storageAnswersKey = `exam_answers_${participantId}`;
+    const storagePendingKey = `exam_pending_${participantId}`;
+    const storageReviewKey = `exam_review_${participantId}`;
+
+    let serverAnswers = JSON.parse('{{ saved_answers|escapejs }}');
+    let localAnswers = {};
+    let pendingAnswers = {};
+    let reviewMap = {};
+    try {
+        localAnswers = JSON.parse(localStorage.getItem(storageAnswersKey) || '{}');
+        pendingAnswers = JSON.parse(localStorage.getItem(storagePendingKey) || '{}');
+        reviewMap = JSON.parse(localStorage.getItem(storageReviewKey) || '{}');
+    } catch (_) {}
+
+    const mergedAnswers = Object.assign({}, serverAnswers, localAnswers, pendingAnswers);
+
     return {
         currentIndex: 0,
         questions: JSON.parse('{{ question_ids_json|escapejs }}'),
         questionCache: cache,
         loadingQuestion: false,
-        userAnswers: JSON.parse('{{ saved_answers|escapejs }}'),
-        participantId: '{{ participant_id }}',
+        userAnswers: mergedAnswers,
+        pendingAnswers: pendingAnswers,
+        markedForReview: reviewMap,
+        participantId: participantId,
         csrfToken: '{{ csrf_token }}',
         timeLeft: {{ remaining_seconds }},
         timerInterval: null,
@@ -457,13 +496,37 @@ function examApp() {
             return Boolean(this.userAnswers[questionId]);
         },
 
+        isMarked(questionId) {
+            return Boolean(this.markedForReview[questionId]);
+        },
+
+        toggleMarkForReview() {
+            const qid = this.currentQuestion.id;
+            if (!qid) return;
+            if (this.markedForReview[qid]) {
+                delete this.markedForReview[qid];
+            } else {
+                this.markedForReview[qid] = true;
+            }
+            try {
+                localStorage.setItem(storageReviewKey, JSON.stringify(this.markedForReview));
+            } catch (_) {}
+        },
+
         getPaletteClass(index) {
             const q = this.questions[index];
             const isCurrent = this.currentIndex === index;
             const isAns = this.isAnswered(q.id);
+            const isRev = this.isMarked(q.id);
 
             if (isCurrent) {
                 return 'ring-2 ring-indigo-600 bg-indigo-600 text-white font-bold shadow';
+            }
+            if (isRev && isAns) {
+                return 'bg-purple-600 text-white font-semibold ring-2 ring-emerald-400';
+            }
+            if (isRev) {
+                return 'bg-purple-500 text-white font-semibold hover:bg-purple-600';
             }
             if (isAns) {
                 return 'bg-emerald-500 text-white font-semibold hover:bg-emerald-600';
@@ -471,10 +534,27 @@ function examApp() {
             return 'bg-white text-gray-700 border border-gray-200 hover:bg-indigo-50 hover:text-indigo-600 font-medium';
         },
 
+        persistLocal() {
+            try {
+                localStorage.setItem(storageAnswersKey, JSON.stringify(this.userAnswers));
+                localStorage.setItem(storagePendingKey, JSON.stringify(this.pendingAnswers));
+            } catch (_) {}
+        },
+
+        clearLocalStorage() {
+            try {
+                localStorage.removeItem(storageAnswersKey);
+                localStorage.removeItem(storagePendingKey);
+                localStorage.removeItem(storageReviewKey);
+            } catch (_) {}
+        },
+
         selectOption(optionId) {
             const qid = this.currentQuestion.id;
             if (!qid) return;
             this.userAnswers[qid] = optionId;
+            this.pendingAnswers[qid] = optionId;
+            this.persistLocal();
             this.saveAnswerAjax(qid, optionId);
         },
 
@@ -515,6 +595,10 @@ function examApp() {
         },
 
         saveAnswerAjax(qid, optId, attempt = 0) {
+            if (!navigator.onLine) {
+                this.saveStatus = 'offline';
+                return;
+            }
             this.saveStatus = 'saving';
             fetch("{% url 'exam:save_answer' %}", {
                 method: "POST",
@@ -530,14 +614,27 @@ function examApp() {
             })
             .then(res => {
                 if (!res.ok) throw new Error('Save failed');
-                this.saveStatus = 'saved';
+                delete this.pendingAnswers[qid];
+                this.persistLocal();
+                this.saveStatus = Object.keys(this.pendingAnswers).length > 0 ? 'saving' : 'saved';
             })
             .catch(() => {
-                if (attempt < 2 && !this.isSubmitting) {
+                if (!navigator.onLine) {
+                    this.saveStatus = 'offline';
+                } else if (attempt < 2 && !this.isSubmitting) {
                     setTimeout(() => this.saveAnswerAjax(qid, optId, attempt + 1), 1500);
                 } else {
                     this.saveStatus = 'error';
                 }
+            });
+        },
+
+        flushPendingSaves() {
+            if (!navigator.onLine || this.isSubmitting) return;
+            const entries = Object.entries(this.pendingAnswers);
+            if (!entries.length) return;
+            entries.forEach(([qid, optId]) => {
+                this.saveAnswerAjax(Number(qid), optId);
             });
         },
 
@@ -563,6 +660,7 @@ function examApp() {
             })
             .then(res => res.json())
             .then(data => {
+                this.clearLocalStorage();
                 window.location.href = (data && data.redirect_url) || "{% url 'exam:result_page' participant_uuid=participant_id %}";
             })
             .catch(() => {
@@ -596,6 +694,7 @@ function examApp() {
             })
             .then(res => res.json())
             .then(data => {
+                this.clearLocalStorage();
                 if (data.redirect_url) {
                     window.location.href = data.redirect_url;
                     return;
@@ -767,6 +866,12 @@ function examApp() {
                     e.returnValue = "";
                 }
             });
+
+            // Flush any offline-queued answers on load and when connectivity returns
+            this.flushPendingSaves();
+            window.addEventListener("online", () => this.flushPendingSaves());
+            window.addEventListener("offline", () => { this.saveStatus = 'offline'; });
+            setInterval(() => this.flushPendingSaves(), 10000);
         }
     };
 }

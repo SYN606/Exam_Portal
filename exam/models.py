@@ -13,6 +13,17 @@ class Exam(models.Model):
     duration = models.PositiveIntegerField(help_text="Duration in minutes")
     marks_per_question = models.FloatField(default=1.0)
     negative_marks = models.FloatField(default=0.0)
+    questions_to_serve = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Number of random questions to serve per attempt (leave blank for all questions).",
+    )
+    max_attempts = models.PositiveIntegerField(
+        default=1,
+        null=True,
+        blank=True,
+        help_text="Maximum attempts allowed per student (leave blank for unlimited attempts).",
+    )
 
     created_by = models.ForeignKey(
         User,
@@ -89,6 +100,7 @@ class Participant(models.Model):
     exam = models.ForeignKey(Exam,
                              on_delete=models.CASCADE,
                              related_name="participants")
+    attempt_number = models.PositiveIntegerField(default=1)
 
     score = models.FloatField(default=0.0)
     total_correct = models.PositiveIntegerField(default=0)
@@ -105,9 +117,9 @@ class Participant(models.Model):
         answers: models.Manager["ParticipantAnswer"]
 
     class Meta:
-        unique_together = ("user", "exam")
         indexes = [
             models.Index(fields=["user", "is_submitted", "-submitted_at"]),
+            models.Index(fields=["user", "exam", "is_submitted"]),
         ]
 
     def __str__(self):
@@ -123,11 +135,12 @@ class Participant(models.Model):
         else:
             answers = list(self.answers.select_related("selected_option"))
 
-        all_questions_count = (
-            total_questions
-            if total_questions is not None
-            else self.exam.questions.count()
-        )
+        if total_questions is not None:
+            all_questions_count = total_questions
+        elif answers:
+            all_questions_count = len(answers)
+        else:
+            all_questions_count = self.exam.questions.count()
         answered_q_ids = {
             ans.question_id for ans in answers if ans.selected_option_id is not None
         }

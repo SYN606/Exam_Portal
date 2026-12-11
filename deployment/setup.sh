@@ -33,7 +33,7 @@ DOMAIN="${DOMAIN:-_}"
 echo "==> [1/7] Installing system packages (python3, curl, git, nginx, certbot)..."
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -y
-apt-get install -y python3 python3-venv curl git nginx certbot python3-certbot-nginx
+apt-get install -y python3 python3-venv curl git nginx certbot python3-certbot-nginx sqlite3
 
 echo "==> [2/7] Installing uv system-wide..."
 if ! command -v uv >/dev/null 2>&1 && [ ! -x /usr/local/bin/uv ]; then
@@ -108,7 +108,7 @@ echo "==> [5/7] Syncing Python dependencies with uv..."
 UV_PROJECT_ENVIRONMENT="$APP_DIR/.venv" "$UV_BIN" sync --no-dev --frozen
 
 echo "==> [6/7] Setting permissions & installing systemd service..."
-chmod +x "$APP_DIR/entrypoint.sh" "$APP_DIR/deployment/deploy.sh" "$APP_DIR/deployment/setup.sh"
+chmod +x "$APP_DIR/entrypoint.sh" "$APP_DIR/deployment/deploy.sh" "$APP_DIR/deployment/setup.sh" "$APP_DIR/deployment/backup_db.sh"
 chmod +x "$APP_DIR/.venv/bin/"* 2>/dev/null || true
 chown -R www-data:www-data "$APP_DIR"
 chmod 640 "$APP_DIR/.env"
@@ -118,9 +118,12 @@ if [ -n "${SUDO_USER:-}" ] && id "$SUDO_USER" >/dev/null 2>&1; then
 fi
 
 cp "$APP_DIR/deployment/exam-portal.service" /etc/systemd/system/exam-portal.service
+cp "$APP_DIR/deployment/exam-portal-backup.service" /etc/systemd/system/exam-portal-backup.service
+cp "$APP_DIR/deployment/exam-portal-backup.timer" /etc/systemd/system/exam-portal-backup.timer
 systemctl daemon-reload
 systemctl enable exam-portal
 systemctl restart exam-portal
+systemctl enable --now exam-portal-backup.timer
 
 echo "==> [7/7] Configuring Nginx reverse proxy..."
 if [ "$DOMAIN" != "_" ]; then

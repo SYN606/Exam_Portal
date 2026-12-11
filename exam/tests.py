@@ -454,4 +454,63 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(resp_sub.status_code, 200)
         self.assertContains(resp_sub, "Already Submitted Exam")
 
+    def test_question_pool_and_optional_max_attempts(self):
+        """questions_to_serve limits questions per attempt and max_attempts=None allows retakes."""
+        pool_exam = Exam.objects.create(
+            title="Pool & Retake Exam",
+            duration=30,
+            created_by=self.teacher,
+            is_active=True,
+            questions_to_serve=2,
+            max_attempts=None,  # Unlimited retakes
+        )
+        for i in range(5):
+            q = Question.objects.create(exam=pool_exam, text=f"Pool Q{i}", order=i)
+            Option.objects.create(question=q, text="Right", is_correct=True)
+            Option.objects.create(question=q, text="Wrong", is_correct=False)
+
+        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": pool_exam.uuid})
+
+        # Attempt 1: serves 2 questions
+        r1 = self.client.get(start_url)
+        self.assertEqual(r1.status_code, 200)
+        q_ids_1 = json.loads(r1.context["question_ids_json"])
+        self.assertEqual(len(q_ids_1), 2)
+
+        p1 = Participant.objects.get(user=self.user, exam=pool_exam, attempt_number=1)
+        self.client.post(
+            reverse("exam:submit_exam"),
+            data=json.dumps({"participant_id": str(p1.uuid), "answers": {}}),
+            content_type="application/json",
+        )
+
+        # Attempt 2 allowed because max_attempts is None
+        r2 = self.client.get(start_url)
+        self.assertEqual(r2.status_code, 200)
+        p2 = Participant.objects.get(user=self.user, exam=pool_exam, attempt_number=2)
+        self.assertEqual(p2.attempt_number, 2)
+        self.assertEqual(p2.answers.count(), 2)
+
+    def test_rank_and_percentile_on_result_page(self):
+        """Result page computes rank and percentile across submitted participants."""
+        other = User.objects.create_user(
+            username="top_scorer",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+        Participant.objects.create(
+            user=other, exam=self.exam, is_submitted=True, score=6.0, attempt_number=1
+        )
+        p_self = Participant.objects.create(
+            user=self.user, exam=self.exam, is_submitted=True, score=2.0, attempt_number=1
+        )
+
+        resp = self.client.get(
+            reverse("exam:result_page", kwargs={"participant_uuid": p_self.uuid})
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.context["rank"], 2)
+        self.assertEqual(resp.context["total_participants"], 2)
+        self.assertEqual(resp.context["percentile"], 0.0)
+
 
