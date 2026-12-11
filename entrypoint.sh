@@ -200,21 +200,12 @@ if [ "$ENV" = "production" ]; then
 
     BIND_ADDR="${GUNICORN_BIND:-0.0.0.0:$PORT}"
     echo "Starting Gunicorn production server on $BIND_ADDR..."
-    if command -v gunicorn >/dev/null 2>&1; then
-        exec gunicorn examportal.wsgi:application \
-            --bind "$BIND_ADDR" \
-            --workers "${GUNICORN_WORKERS:-3}" \
-            --timeout "${GUNICORN_TIMEOUT:-60}" \
-            --access-logfile - \
-            --error-logfile -
-    else
-        exec "$PY_BIN" -m gunicorn examportal.wsgi:application \
-            --bind "$BIND_ADDR" \
-            --workers "${GUNICORN_WORKERS:-3}" \
-            --timeout "${GUNICORN_TIMEOUT:-60}" \
-            --access-logfile - \
-            --error-logfile -
-    fi
+    exec "$PY_BIN" -m gunicorn examportal.wsgi:application \
+        --bind "$BIND_ADDR" \
+        --workers "${GUNICORN_WORKERS:-3}" \
+        --timeout "${GUNICORN_TIMEOUT:-60}" \
+        --access-logfile - \
+        --error-logfile -
 else
     echo "Starting Django development server on 0.0.0.0:$PORT..."
     exec "$PY_BIN" manage.py runserver "0.0.0.0:$PORT"

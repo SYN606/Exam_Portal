@@ -96,6 +96,7 @@ UV_PROJECT_ENVIRONMENT="$APP_DIR/.venv" "$UV_BIN" sync --no-dev --frozen
 
 echo "==> [6/7] Setting permissions & installing systemd service..."
 chmod +x "$APP_DIR/entrypoint.sh" "$APP_DIR/deployment/deploy.sh" "$APP_DIR/deployment/setup.sh"
+chmod +x "$APP_DIR/.venv/bin/"* 2>/dev/null || true
 chown -R www-data:www-data "$APP_DIR"
 chmod 640 "$APP_DIR/.env"
 
