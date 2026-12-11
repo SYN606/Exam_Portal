@@ -119,7 +119,8 @@ fi
 
 cp "$APP_DIR/deployment/exam-portal.service" /etc/systemd/system/exam-portal.service
 systemctl daemon-reload
-systemctl enable --now exam-portal
+systemctl enable exam-portal
+systemctl restart exam-portal
 
 echo "==> [7/7] Configuring Nginx reverse proxy..."
 if [ "$DOMAIN" != "_" ]; then
