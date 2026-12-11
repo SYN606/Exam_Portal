@@ -140,12 +140,12 @@ Visit `http://127.0.0.1:8000/` for the portal and `http://127.0.0.1:8000/admin/`
 
 ## 📥 Bulk CSV Question Import Format
 
-In **Admin → Questions → Import CSV**, upload a UTF-8 `.csv` file (max 5 MB) with the following headers:
+In **Admin → Questions → Import CSV**, upload a UTF-8 `.csv` file (max 5 MB). `explanation` and `order` are optional columns (a downloadable sample template is available on the import page):
 
 ```csv
-question,option_a,option_b,option_c,option_d,correct_option
-What is 2+2?,1,2,3,4,D
-Which keyword defines a function in Python?,func,def,function,lambda,B
+question,option_a,option_b,option_c,option_d,correct_option,explanation,order
+What is 2+2?,1,2,3,4,D,"Adding 2 and 2 equals 4.",1
+Which keyword defines a function in Python?,func,def,function,lambda,B,"Python uses the 'def' keyword to define functions.",2
 ```
 
 ---

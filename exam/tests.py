@@ -323,4 +323,48 @@ class ExamLogicAndScoringTests(TestCase):
         opts_u2 = {q["id"]: [o["id"] for o in q["options"]] for q in q_u2}
         self.assertTrue(any(opts_u1[qid] != opts_u2[qid] for qid in opts_u1))
 
+    def test_csv_import_with_explanation_order_and_sample_download(self):
+        """CSV import saves explanation & order, rejects invalid correct_option, and serves sample CSV."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        admin_user = User.objects.create_superuser(
+            username="csv_admin",
+            email="csv_admin@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="csv_admin", password="ComplexPass123!@#")
+
+        sample_resp = admin_client.get(reverse("admin:import_questions_csv_sample"))
+        self.assertEqual(sample_resp.status_code, 200)
+        self.assertIn(b"explanation", sample_resp.content)
+
+        target_exam = Exam.objects.create(
+            title="CSV Import Exam",
+            duration=20,
+            created_by=admin_user,
+            is_active=True,
+        )
+        csv_content = (
+            "Question,Option_A,Option_B,Option_C,Option_D,Correct_Option,Explanation,Order\n"
+            '"What is 2+2?",1,2,3,4,D,"Adding 2 and 2 equals 4.",5\n'
+            '"Empty target option?",Yes,No,,,D,"Invalid correct option",6\n'
+        ).encode("utf-8")
+
+        upload = SimpleUploadedFile("questions.csv", csv_content, content_type="text/csv")
+        resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": target_exam.pk, "csv_file": upload},
+        )
+        self.assertEqual(resp.status_code, 302)
+
+        imported = Question.objects.filter(exam=target_exam)
+        self.assertEqual(imported.count(), 1)
+        q = imported.first()
+        self.assertIsNotNone(q)
+        assert q is not None
+        self.assertEqual(q.explanation, "Adding 2 and 2 equals 4.")
+        self.assertEqual(q.order, 5)
+        self.assertTrue(q.options.get(text="4").is_correct)
+
 

@@ -5,7 +5,7 @@ from typing import Any
 
 from django.contrib import admin, messages
 from django.db import transaction
-from django.db.models import Count, QuerySet
+from django.db.models import Count, Max, QuerySet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import redirect, render
 from django.urls import path
@@ -158,8 +158,49 @@ class QuestionAdmin(ModelAdmin):
                 self.admin_site.admin_view(self.import_csv),
                 name="import_questions_csv",
             ),
+            path(
+                "import-csv/sample/",
+                self.admin_site.admin_view(self.download_sample_csv),
+                name="import_questions_csv_sample",
+            ),
         ]
         return custom_urls + urls
+
+    def download_sample_csv(self, request: HttpRequest) -> HttpResponse:
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = 'attachment; filename="questions_sample.csv"'
+        writer = csv.writer(response)
+        writer.writerow([
+            "question",
+            "option_a",
+            "option_b",
+            "option_c",
+            "option_d",
+            "correct_option",
+            "explanation",
+            "order",
+        ])
+        writer.writerow([
+            "What is 2 + 2?",
+            "1",
+            "2",
+            "3",
+            "4",
+            "D",
+            "Adding 2 and 2 equals 4.",
+            "1",
+        ])
+        writer.writerow([
+            "Which keyword defines a function in Python?",
+            "func",
+            "def",
+            "function",
+            "lambda",
+            "B",
+            "Python uses the 'def' keyword to define functions.",
+            "2",
+        ])
+        return response
 
     def import_csv(
             self, request: HttpRequest) -> HttpResponse | HttpResponseRedirect:
@@ -194,8 +235,15 @@ class QuestionAdmin(ModelAdmin):
             try:
                 decoded_file = csv_file.read().decode("utf-8-sig")
                 io_string = io.StringIO(decoded_file)
-                reader = csv.DictReader(io_string)
+                raw_reader = csv.DictReader(io_string)
 
+                if not raw_reader.fieldnames:
+                    messages.error(request, "The uploaded CSV file is empty or missing headers.")
+                    return redirect(request.path)
+
+                normalized_fieldnames = [
+                    (name or "").strip().lower() for name in raw_reader.fieldnames
+                ]
                 required_fields = {
                     "question",
                     "option_a",
@@ -204,26 +252,34 @@ class QuestionAdmin(ModelAdmin):
                     "option_d",
                     "correct_option",
                 }
-                if not reader.fieldnames or not required_fields.issubset(
-                        set(reader.fieldnames)):
+                if not required_fields.issubset(set(normalized_fieldnames)):
                     messages.error(
                         request,
-                        "Invalid CSV headers. Required: question, option_a, option_b, option_c, option_d, correct_option",
+                        "Invalid CSV headers. Required: question, option_a, option_b, option_c, option_d, correct_option (optional: explanation, order)",
                     )
                     return redirect(request.path)
 
                 imported_count = 0
                 errors: list[str] = []
+                next_order = (
+                    Question.objects.filter(exam=exam).aggregate(Max("order"))["order__max"]
+                    or 0
+                ) + 1
 
                 with transaction.atomic():
-                    for row_num, row in enumerate(reader, start=2):
-                        question_text = (row.get("question") or "").strip()
-                        correct_option = ((row.get("correct_option")
-                                           or "").strip().upper())
+                    for row_num, raw_row in enumerate(raw_reader, start=2):
+                        row = {
+                            (k or "").strip().lower(): (v or "").strip()
+                            for k, v in raw_row.items()
+                        }
+
+                        question_text = row.get("question", "")
+                        correct_option = row.get("correct_option", "").upper()
+                        explanation_text = row.get("explanation", "")
+                        raw_order = row.get("order", "")
 
                         if not question_text:
-                            errors.append(
-                                f"Row {row_num}: Missing question text.")
+                            errors.append(f"Row {row_num}: Missing question text.")
                             continue
 
                         if correct_option not in ["A", "B", "C", "D"]:
@@ -233,22 +289,43 @@ class QuestionAdmin(ModelAdmin):
                             continue
 
                         options_map = [
-                            ("A", (row.get("option_a") or "").strip()),
-                            ("B", (row.get("option_b") or "").strip()),
-                            ("C", (row.get("option_c") or "").strip()),
-                            ("D", (row.get("option_d") or "").strip()),
+                            ("A", row.get("option_a", "")),
+                            ("B", row.get("option_b", "")),
+                            ("C", row.get("option_c", "")),
+                            ("D", row.get("option_d", "")),
                         ]
 
-                        valid_options = [(key, txt) for key, txt in options_map
-                                         if txt]
+                        valid_options = [(key, txt) for key, txt in options_map if txt]
                         if len(valid_options) < 2:
                             errors.append(
                                 f"Row {row_num}: Question must have at least 2 non-empty options."
                             )
                             continue
 
-                        question = Question.objects.create(exam=exam,
-                                                           text=question_text)
+                        if not dict(valid_options).get(correct_option):
+                            errors.append(
+                                f"Row {row_num}: 'correct_option' ({correct_option}) points to an empty option."
+                            )
+                            continue
+
+                        if raw_order:
+                            try:
+                                q_order = max(0, int(raw_order))
+                            except ValueError:
+                                errors.append(
+                                    f"Row {row_num}: Invalid 'order' value '{raw_order}'."
+                                )
+                                continue
+                        else:
+                            q_order = next_order
+                            next_order += 1
+
+                        question = Question.objects.create(
+                            exam=exam,
+                            text=question_text,
+                            explanation=explanation_text,
+                            order=q_order,
+                        )
 
                         options_to_create = [
                             Option(
@@ -260,10 +337,13 @@ class QuestionAdmin(ModelAdmin):
                         Option.objects.bulk_create(options_to_create)
                         imported_count += 1
 
-                    if errors and imported_count == 0:
+                    if imported_count == 0:
                         transaction.set_rollback(True)
-                        for err in errors[:5]:
-                            messages.error(request, err)
+                        if not errors:
+                            messages.error(request, "No question rows found in the CSV file.")
+                        else:
+                            for err in errors[:5]:
+                                messages.error(request, err)
                         return redirect(request.path)
 
                 if errors:
@@ -271,6 +351,8 @@ class QuestionAdmin(ModelAdmin):
                         request,
                         f"Imported {imported_count} questions with warnings. Skipped {len(errors)} invalid rows.",
                     )
+                    for err in errors[:5]:
+                        messages.warning(request, err)
                 else:
                     messages.success(
                         request,

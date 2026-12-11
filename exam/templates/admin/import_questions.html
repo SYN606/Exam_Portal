@@ -52,18 +52,30 @@
                  class="block w-full text-sm text-base-700 dark:text-base-200 file:mr-4 file:rounded-default file:border-0 file:bg-primary-50 dark:file:bg-primary-950 file:px-4 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:text-primary-300 hover:file:bg-primary-100">
         </div>
 
-        <div class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-2">
-          <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
-            <span class="material-symbols-outlined text-base">info</span>
-            Expected CSV Format
+        <div class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
+              <span class="material-symbols-outlined text-base">info</span>
+              Expected CSV Format
+            </div>
+            <a href="{% url 'admin:import_questions_csv_sample' %}"
+               class="inline-flex items-center gap-1 rounded-default border border-primary-300 dark:border-primary-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-950 transition">
+              <span class="material-symbols-outlined text-sm">download</span>
+              Download Sample CSV
+            </a>
           </div>
-          <p class="text-xs text-base-600 dark:text-base-400">Required column headers:</p>
-          <code class="block rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-900 dark:text-base-100">
+          <p class="text-xs text-base-600 dark:text-base-400">
+            Required headers (case-insensitive):
+          </p>
+          <code class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-900 dark:text-base-100">
             question,option_a,option_b,option_c,option_d,correct_option
           </code>
+          <p class="text-xs text-base-600 dark:text-base-400">
+            Optional headers: <code class="font-mono font-semibold">explanation</code>, <code class="font-mono font-semibold">order</code>
+          </p>
           <p class="text-xs text-base-600 dark:text-base-400">Example row:</p>
-          <code class="block rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-600 dark:text-base-300">
-            What is 2+2?,1,2,3,4,D
+          <code class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-600 dark:text-base-300">
+            "What is 2+2?",1,2,3,4,D,"Adding 2 and 2 equals 4.",1
           </code>
         </div>
 
