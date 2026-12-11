@@ -4,8 +4,8 @@ set -e
 
 PORT="${PORT:-8000}"
 
-# Ask user for mode when running interactively (non-interactive falls back to ENV or development)
-if [ -t 0 ]; then
+# Ask user for mode only when running interactively without ENV pre-set and outside systemd
+if [ -t 0 ] && [ -z "${ENV:-}" ] && [ -z "${INVOCATION_ID:-}" ]; then
     echo "========================================"
     echo "  Exam Portal Startup"
     echo "========================================"

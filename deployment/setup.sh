@@ -16,8 +16,19 @@ fi
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 APP_DIR="${APP_DIR:-/var/www/exam-portal}"
-DOMAIN="${DOMAIN:-_}"
+DOMAIN="${DOMAIN:-}"
 CERTBOT_EMAIL="${CERTBOT_EMAIL:-}"
+
+# Interactive prompts when run directly in a terminal without env overrides
+if [ -t 0 ]; then
+    if [ -z "$DOMAIN" ]; then
+        read -rp "Enter domain name (leave blank for IP-only HTTP): " DOMAIN
+    fi
+    if [ -n "$DOMAIN" ] && [ -z "$CERTBOT_EMAIL" ]; then
+        read -rp "Enter email for Let's Encrypt SSL (leave blank to skip SSL): " CERTBOT_EMAIL
+    fi
+fi
+DOMAIN="${DOMAIN:-_}"
 
 echo "==> [1/7] Installing system packages (python3, curl, git, nginx, certbot)..."
 export DEBIAN_FRONTEND=noninteractive
@@ -58,6 +69,26 @@ if [ ! -f "$APP_DIR/.env" ]; then
     echo "Created $APP_DIR/.env in production mode with a generated SECRET_KEY."
 else
     echo "$APP_DIR/.env already exists; keeping existing configuration."
+fi
+
+# Optional interactive superuser setup on first install
+if [ -t 0 ] && ! grep -q '^DJANGO_SUPERUSER_USERNAME=' "$APP_DIR/.env"; then
+    read -rp "Create initial admin superuser automatically? [y/N]: " create_admin
+    if [[ "$create_admin" =~ ^[Yy]$ ]]; then
+        read -rp "  Admin username [admin]: " admin_user
+        admin_user="${admin_user:-admin}"
+        read -rp "  Admin email: " admin_email
+        read -rsp "  Admin password: " admin_pass
+        echo ""
+        if [ -n "$admin_email" ] && [ -n "$admin_pass" ]; then
+            {
+                echo ""
+                echo "DJANGO_SUPERUSER_USERNAME=$admin_user"
+                echo "DJANGO_SUPERUSER_EMAIL=$admin_email"
+                echo "DJANGO_SUPERUSER_PASSWORD=$admin_pass"
+            } >> "$APP_DIR/.env"
+        fi
+    fi
 fi
 
 echo "==> [5/7] Syncing Python dependencies with uv..."
