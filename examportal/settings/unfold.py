@@ -11,6 +11,7 @@ UNFOLD = {
     "SHOW_VIEW_ON_SITE": True,
     "SHOW_BACK_BUTTON": True,
     "THEME": None,  # Enables Light / Dark / System theme switcher in the header
+    "ENVIRONMENT": "exam.dashboard.environment_callback",
     "DASHBOARD_CALLBACK": "exam.dashboard.dashboard_callback",
     "COLORS": {
         "base": {
@@ -91,6 +92,7 @@ UNFOLD = {
                         "title": _("Participants & Results"),
                         "icon": "assignment_ind",
                         "link": reverse_lazy("admin:exam_participant_changelist"),
+                        "badge": "exam.dashboard.active_sessions_badge",
                         "permission": lambda request: request.user.has_perm("exam.view_participant"),
                     },
                 ],
@@ -116,6 +118,7 @@ UNFOLD = {
                         "title": _("Contact Messages"),
                         "icon": "mail",
                         "link": reverse_lazy("admin:home_contactmessage_changelist"),
+                        "badge": "exam.dashboard.unread_messages_badge",
                         "permission": lambda request: request.user.has_perm("home.view_contactmessage"),
                     },
                 ],

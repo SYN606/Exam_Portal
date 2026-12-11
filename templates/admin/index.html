@@ -37,6 +37,23 @@
         {% endfor %}
     </div>
 
+    <!-- UNREAD SUPPORT MESSAGES ALERT -->
+    {% if unread_messages_count %}
+    <div class="rounded-default border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3 text-sm text-amber-800 dark:text-amber-200">
+            <span class="material-symbols-outlined text-xl">mark_email_unread</span>
+            <span>
+                You have <strong>{{ unread_messages_count }}</strong> unread support message{{ unread_messages_count|pluralize }}.
+            </span>
+        </div>
+        <a href="{% url 'admin:home_contactmessage_changelist' %}?status__exact=NEW"
+            class="inline-flex items-center gap-1.5 rounded-default bg-amber-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 transition">
+            Review Messages
+            <span class="material-symbols-outlined text-sm">arrow_forward</span>
+        </a>
+    </div>
+    {% endif %}
+
     <!-- QUICK ACTIONS -->
     <div class="flex flex-wrap items-center gap-3">
         <a href="{% url 'admin:exam_exam_add' %}"
@@ -79,6 +96,7 @@
                             <th class="px-5 py-3 font-medium">Questions</th>
                             <th class="px-5 py-3 font-medium">Attempts</th>
                             <th class="px-5 py-3 font-medium">Avg Score</th>
+                            <th class="px-5 py-3 font-medium text-right">Export</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
@@ -92,13 +110,25 @@
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.question_count }}</td>
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.attempt_count }}</td>
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                {% if exam.avg_score is not None %}{{ exam.avg_score|floatformat:2 }}{% else %}--{%
-                                endif %}
+                                {% if exam.avg_score is not None %}
+                                    {{ exam.avg_score|floatformat:2 }}
+                                    {% if exam.avg_percentage is not None %}
+                                        <span class="text-xs text-base-500 dark:text-base-400">({{ exam.avg_percentage }}%)</span>
+                                    {% endif %}
+                                {% else %}--{% endif %}
+                            </td>
+                            <td class="px-5 py-3 text-right">
+                                <a href="{% url 'admin:export_exam_csv' exam.pk %}"
+                                    class="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
+                                    title="Export exam results CSV">
+                                    <span class="material-symbols-outlined text-sm">download</span>
+                                    CSV
+                                </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                            <td colspan="5" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
                                 No exams created yet.
                             </td>
                         </tr>
@@ -151,6 +181,115 @@
                         <tr>
                             <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
                                 No exam submissions yet.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- LIVE PROCTORING & ACTIVE SESSIONS -->
+    <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <!-- ACTIVE SESSIONS -->
+        <div
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+            <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-lg text-amber-500">pending_actions</span>
+                    Live Active Sessions
+                </h2>
+                <a href="{% url 'admin:exam_participant_changelist' %}?is_submitted__exact=0"
+                    class="text-xs font-medium text-primary-600 hover:underline">
+                    View all
+                </a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-base-50 dark:bg-base-800/50 text-xs uppercase text-base-500 dark:text-base-400">
+                        <tr>
+                            <th class="px-5 py-3 font-medium">Student</th>
+                            <th class="px-5 py-3 font-medium">Exam</th>
+                            <th class="px-5 py-3 font-medium">Warnings</th>
+                            <th class="px-5 py-3 font-medium">Started</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-base-200 dark:divide-base-800">
+                        {% for session in active_sessions %}
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                            <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                                <a href="{% url 'admin:exam_participant_change' session.pk %}" class="hover:text-primary-600">
+                                    {{ session.user.username }}
+                                </a>
+                            </td>
+                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ session.exam.title }}</td>
+                            <td class="px-5 py-3">
+                                <span class="px-2 py-0.5 rounded text-xs font-semibold {% if session.warning_count > 0 %}bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300{% else %}bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300{% endif %}">
+                                    {{ session.warning_count }}
+                                </span>
+                            </td>
+                            <td class="px-5 py-3 text-xs text-base-500 dark:text-base-400">
+                                {{ session.started_at|timesince }} ago
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                                No students currently taking an exam.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- FLAGGED ATTEMPTS -->
+        <div
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+            <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex items-center justify-between">
+                <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
+                    <span class="material-symbols-outlined text-lg text-red-500">warning</span>
+                    Flagged Proctoring Attempts
+                </h2>
+                <a href="{% url 'admin:exam_participant_changelist' %}"
+                    class="text-xs font-medium text-primary-600 hover:underline">
+                    Inspect all
+                </a>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-base-50 dark:bg-base-800/50 text-xs uppercase text-base-500 dark:text-base-400">
+                        <tr>
+                            <th class="px-5 py-3 font-medium">Student</th>
+                            <th class="px-5 py-3 font-medium">Exam</th>
+                            <th class="px-5 py-3 font-medium">Warnings</th>
+                            <th class="px-5 py-3 font-medium">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-base-200 dark:divide-base-800">
+                        {% for flagged in flagged_attempts %}
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                            <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                                <a href="{% url 'admin:exam_participant_change' flagged.pk %}" class="hover:text-primary-600">
+                                    {{ flagged.user.username }}
+                                </a>
+                            </td>
+                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ flagged.exam.title }}</td>
+                            <td class="px-5 py-3 font-bold text-red-600 dark:text-red-400">{{ flagged.warning_count }}</td>
+                            <td class="px-5 py-3 text-xs">
+                                {% if flagged.is_submitted %}
+                                    <span class="text-emerald-600 dark:text-emerald-400 font-medium">Submitted</span>
+                                {% else %}
+                                    <span class="text-amber-600 dark:text-amber-400 font-medium">In Progress</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                                No proctoring warnings recorded.
                             </td>
                         </tr>
                         {% endfor %}

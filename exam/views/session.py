@@ -18,7 +18,10 @@ class StartExamView(LoginRequiredMixin, View):
     login_url = "home:login"
 
     def get(self, request: HttpRequest, exam_uuid: UUID) -> HttpResponse:
-        exam = get_object_or_404(Exam, uuid=exam_uuid, is_active=True)
+        exam = get_object_or_404(Exam, uuid=exam_uuid)
+        if not exam.is_active:
+            messages.warning(request, f'"{exam.title}" is currently unavailable.')
+            return redirect("exam:exam_list")
         now = timezone.now()
 
         if exam.start_time and now < exam.start_time:

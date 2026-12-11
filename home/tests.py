@@ -345,4 +345,44 @@ class StudentDashboardTests(TestCase):
         numeric_resp = self.client.get(f"/dashboard/{self.participant.pk}/")
         self.assertEqual(numeric_resp.status_code, 404)
 
+    def test_dashboard_active_session_and_available_exams(self):
+        """Dashboard surfaces in-progress exam sessions and available exams with attempt counts."""
+        from exam.models import Exam, Participant
+
+        active_exam = Exam.objects.create(
+            title="Physics Midterm",
+            duration=45,
+            marks_per_question=2.0,
+            max_attempts=3,
+            is_active=True,
+        )
+        Participant.objects.create(
+            user=self.student,
+            exam=active_exam,
+            attempt_number=1,
+            is_submitted=False,
+        )
+        self.client.login(username="dashboard_student", password="ComplexPass123!@#")
+        response = self.client.get(reverse("home:student-dashboard"))
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.context["active_sessions"]), 1)
+        self.assertContains(response, "Resume Exam")
+        self.assertContains(response, "Physics Midterm")
+        self.assertContains(response, "Available Exams")
+
+    def test_dashboard_search_filter_and_trend_points(self):
+        """Dashboard supports exam title search and computes percentage trend points."""
+        self.client.login(username="dashboard_student", password="ComplexPass123!@#")
+        dashboard_url = reverse("home:student-dashboard")
+
+        resp_match = self.client.get(f"{dashboard_url}?q=Science")
+        self.assertEqual(resp_match.status_code, 200)
+        self.assertContains(resp_match, "Science Assessment")
+        self.assertEqual(resp_match.context["best_percentage"], 100.0)
+        self.assertEqual(len(resp_match.context["trend_points"]), 1)
+
+        resp_miss = self.client.get(f"{dashboard_url}?q=NonExistentExam")
+        self.assertEqual(resp_miss.status_code, 200)
+        self.assertContains(resp_miss, "No matching exams found")
+
 

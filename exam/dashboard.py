@@ -1,12 +1,40 @@
+from django.conf import settings
 from django.db.models import Avg, Count, Q
 from django.http import HttpRequest
 
-from home.models import User
+from home.models import ContactMessage, User
 from .models import Exam, Participant, Question
 
 
+def environment_callback(request: HttpRequest) -> list[str]:
+    """Display current environment pill in Unfold admin header."""
+    if settings.DEBUG:
+        return ["Development", "info"]
+    return ["Production", "danger"]
+
+
+def unread_messages_badge(request: HttpRequest) -> str:
+    """Return unread ContactMessage count for Unfold sidebar badge."""
+    if not request.user.has_perm("home.view_contactmessage"):
+        return ""
+    count = ContactMessage.objects.filter(status=ContactMessage.Status.NEW).count()
+    return str(count) if count > 0 else ""
+
+
+def active_sessions_badge(request: HttpRequest) -> str:
+    """Return in-progress Participant count for Unfold sidebar badge."""
+    user = request.user
+    if not user.has_perm("exam.view_participant"):
+        return ""
+    qs = Participant.objects.filter(is_submitted=False)
+    if not (user.is_superuser or getattr(user, "role", "") == User.Role.ADMIN):
+        qs = qs.filter(exam__created_by=user)
+    count = qs.count()
+    return str(count) if count > 0 else ""
+
+
 def dashboard_callback(request: HttpRequest, context: dict) -> dict:
-    """Populate Unfold admin index with role-scoped exam portal KPIs and activity."""
+    """Populate Unfold admin index with role-scoped exam portal KPIs, live sessions, and alerts."""
     user = request.user
     is_admin = user.is_superuser or getattr(user, "role", "") == User.Role.ADMIN
 
@@ -28,6 +56,7 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
         total=Count("id"),
         submitted=Count("id", filter=Q(is_submitted=True)),
         in_progress=Count("id", filter=Q(is_submitted=False)),
+        flagged=Count("id", filter=Q(warning_count__gt=0)),
         avg_score=Avg("score", filter=Q(is_submitted=True)),
     )
 
@@ -53,17 +82,21 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
         {
             "title": "Average Score",
             "value": round(participant_stats["avg_score"] or 0.0, 2),
-            "subtitle": "Across submitted attempts",
+            "subtitle": f"{participant_stats['flagged'] or 0} flagged attempts",
             "icon": "analytics",
         },
     ]
 
+    unread_messages_count = 0
     if is_admin:
         student_count = User.objects.filter(role=User.Role.STUDENT).count()
+        unread_messages_count = ContactMessage.objects.filter(
+            status=ContactMessage.Status.NEW
+        ).count()
         kpis.append({
             "title": "Registered Students",
             "value": student_count,
-            "subtitle": "Student accounts",
+            "subtitle": f"{unread_messages_count} unread messages",
             "icon": "group",
         })
 
@@ -73,7 +106,19 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
         .order_by("-submitted_at")[:8]
     )
 
-    exam_overview = (
+    active_sessions = (
+        participant_qs.filter(is_submitted=False)
+        .select_related("user", "exam")
+        .order_by("-started_at")[:6]
+    )
+
+    flagged_attempts = (
+        participant_qs.filter(warning_count__gt=0)
+        .select_related("user", "exam")
+        .order_by("-warning_count", "-started_at")[:6]
+    )
+
+    exam_overview = list(
         exam_qs.annotate(
             question_count=Count("questions", distinct=True),
             attempt_count=Count("participants", distinct=True),
@@ -81,10 +126,22 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
         )
         .order_by("-created_at")[:6]
     )
+    for exam in exam_overview:
+        effective_q = exam.question_count
+        if exam.questions_to_serve and exam.questions_to_serve < effective_q:
+            effective_q = exam.questions_to_serve
+        total_marks = effective_q * exam.marks_per_question
+        if exam.avg_score is not None and total_marks > 0:
+            exam.avg_percentage = round(max(0.0, min(100.0, (exam.avg_score / total_marks) * 100)), 1)
+        else:
+            exam.avg_percentage = None
 
     context.update({
         "kpis": kpis,
         "recent_submissions": recent_submissions,
+        "active_sessions": active_sessions,
+        "flagged_attempts": flagged_attempts,
         "exam_overview": exam_overview,
+        "unread_messages_count": unread_messages_count,
     })
     return context

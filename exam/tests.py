@@ -238,6 +238,92 @@ class ExamLogicAndScoringTests(TestCase):
             resp = admin_client.get(reverse(url_name))
             self.assertEqual(resp.status_code, 200, f"Failed rendering {url_name}")
 
+        # Verify new admin dashboard panels and environment badge
+        index_resp = admin_client.get(reverse("admin:index"))
+        self.assertContains(index_resp, "Live Active Sessions")
+        self.assertContains(index_resp, "Flagged Proctoring Attempts")
+
+        # Verify custom Group permissions matrix renders and saves
+        from django.contrib.auth.models import Group, Permission
+        group_add_url = reverse("admin:auth_group_add")
+        group_resp = admin_client.get(group_add_url)
+        self.assertEqual(group_resp.status_code, 200)
+        self.assertContains(group_resp, "Filter models or permissions...")
+        self.assertContains(group_resp, "View Only")
+
+        perm = Permission.objects.filter(codename="view_exam").first()
+        create_resp = admin_client.post(
+            group_add_url,
+            {"name": "Invigilators", "permissions": [str(perm.pk)]},
+            follow=True,
+        )
+        self.assertEqual(create_resp.status_code, 200)
+        grp = Group.objects.get(name="Invigilators")
+        self.assertTrue(grp.permissions.filter(pk=perm.pk).exists())
+
+    def test_admin_exam_clone_and_export_csv(self):
+        """Admins can clone an exam with its questions/options and export per-exam CSV."""
+        User.objects.create_superuser(
+            username="admin_cloner",
+            email="cloner@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_cloner", password="ComplexPass123!@#")
+
+        # Clone exam via changelist action
+        resp = admin_client.post(
+            reverse("admin:exam_exam_changelist"),
+            {"action": "clone_selected_exams", "_selected_action": [str(self.exam.pk)]},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        cloned = Exam.objects.get(title=f"{self.exam.title} (Copy)")
+        self.assertFalse(cloned.is_active)
+        self.assertEqual(cloned.questions.count(), self.exam.questions.count())
+
+        # Export per-exam CSV
+        csv_resp = admin_client.get(reverse("admin:export_exam_csv", args=[self.exam.pk]))
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertEqual(csv_resp["Content-Type"], "text/csv")
+
+    def test_admin_participant_force_submit_and_proctoring_timeline(self):
+        """Admins can force-submit in-progress sessions and inspect formatted proctoring logs."""
+        User.objects.create_superuser(
+            username="admin_proctor",
+            email="proctor@example.com",
+            password="ComplexPass123!@#",
+        )
+        participant = Participant.objects.create(
+            user=self.user,
+            exam=self.exam,
+            warning_count=2,
+            proctoring_log=[{"timestamp": "2026-12-11T10:00:00Z", "reason": "Tab switch"}],
+        )
+        ParticipantAnswer.objects.create(
+            participant=participant,
+            question=self.q1,
+            selected_option=self.opt1_q1,
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_proctor", password="ComplexPass123!@#")
+
+        # Render Participant change page with Proctoring Timeline
+        change_resp = admin_client.get(reverse("admin:exam_participant_change", args=[participant.pk]))
+        self.assertEqual(change_resp.status_code, 200)
+        self.assertContains(change_resp, "Tab switch")
+
+        # Force-submit via action
+        action_resp = admin_client.post(
+            reverse("admin:exam_participant_changelist"),
+            {"action": "force_submit_sessions", "_selected_action": [str(participant.pk)]},
+            follow=True,
+        )
+        self.assertEqual(action_resp.status_code, 200)
+        participant.refresh_from_db()
+        self.assertTrue(participant.is_submitted)
+        self.assertEqual(participant.score, 2.0)
+
     def test_server_side_proctoring_warnings_persist_and_autosubmit(self):
         """Warnings persist across page refreshes and auto-submit on the 3rd warning."""
         participant = Participant.objects.create(user=self.user, exam=self.exam)
@@ -548,5 +634,43 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertIsNone(
             ParticipantAnswer.objects.get(participant=participant, question=self.q1).selected_option
         )
+
+    def test_deactivated_exam_redirects_gracefully_and_allows_started_submit(self):
+        """Deactivating an exam redirects StartExamView to exam_list instead of 404, and lets started sessions submit."""
+        # Start an active exam first
+        start_resp = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.assertEqual(start_resp.status_code, 200)
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+
+        # Admin makes the exam invisible (is_active=False)
+        self.exam.is_active = False
+        self.exam.save(update_fields=["is_active"])
+
+        # Clicking Start Exam again redirects cleanly to exam_list with warning instead of 404
+        revisit_resp = self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}),
+            follow=True,
+        )
+        self.assertEqual(revisit_resp.status_code, 200)
+        self.assertRedirects(revisit_resp, reverse("exam:exam_list"))
+
+        # GetQuestionView informs client with exam_inactive redirect
+        q_resp = self.client.post(
+            reverse("exam:get_question"),
+            data=json.dumps({"participant_id": str(participant.uuid), "question_id": self.q1.pk}),
+            content_type="application/json",
+        )
+        self.assertEqual(q_resp.status_code, 400)
+        self.assertTrue(q_resp.json()["exam_inactive"])
+
+        # Already-started session can still submit cleanly without 404 on result_page
+        submit_resp = self.client.post(
+            reverse("exam:submit_exam"),
+            data=json.dumps({"participant_id": str(participant.uuid), "answers": {str(self.q1.pk): self.opt1_q1.pk}}),
+            content_type="application/json",
+        )
+        self.assertEqual(submit_resp.status_code, 200)
+        participant.refresh_from_db()
+        self.assertTrue(participant.is_submitted)
 
 

@@ -8,25 +8,69 @@
 
         <!-- WELCOME HERO BANNER -->
         <div class="bg-gradient-to-r from-indigo-700 via-indigo-600 to-indigo-800 rounded-3xl p-6 sm:p-8 text-white shadow-xl flex flex-col md:flex-row md:items-center justify-between gap-6">
-            <div class="space-y-2">
-                <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold text-indigo-100 border border-white/20">
-                    <i class="fas fa-graduation-cap"></i> Student Learning Portal
+            <div class="space-y-2.5">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold text-indigo-100 border border-white/20">
+                        <i class="fas fa-graduation-cap"></i> Student Learning Portal
+                    </span>
+                    {% if total_exams > 0 %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-400/20 text-xs font-semibold text-emerald-100 border border-emerald-300/30">
+                        <i class="fas fa-trophy text-amber-300"></i> Best: {{ best_percentage }}%
+                    </span>
+                    {% endif %}
                 </div>
                 <h1 class="text-2xl sm:text-3xl font-extrabold tracking-tight">
                     Welcome back, {{ request.user.username }}!
                 </h1>
                 <p class="text-indigo-100 text-sm sm:text-base max-w-xl">
-                    Track your exam performance, analyze your mistakes, and review detailed question explanations to boost your scores.
+                    Track your score progression, resume active sessions, and review detailed question explanations.
                 </p>
             </div>
 
-            <div class="flex items-center gap-3">
+            <div class="flex flex-wrap items-center gap-3">
                 <a href="{% url 'exam:exam_list' %}"
                     class="inline-flex items-center gap-2 px-5 py-3 rounded-2xl bg-white text-indigo-700 font-bold text-sm hover:bg-indigo-50 transition shadow-md hover:shadow-lg">
-                    <i class="fas fa-play-circle text-indigo-600"></i> Take an Exam
+                    <i class="fas fa-play-circle text-indigo-600"></i> Browse All Exams
                 </a>
+                {% if total_exams > 0 %}
+                <a href="#exam-history"
+                    class="inline-flex items-center gap-2 px-4 py-3 rounded-2xl bg-white/15 text-white font-semibold text-sm hover:bg-white/25 transition border border-white/20">
+                    <i class="fas fa-history"></i> History
+                </a>
+                {% endif %}
             </div>
         </div>
+
+        <!-- ACTIVE / IN-PROGRESS SESSIONS -->
+        {% if active_sessions %}
+        <div class="space-y-3">
+            {% for session in active_sessions %}
+            <div class="bg-amber-50 border border-amber-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="h-11 w-11 rounded-xl bg-amber-100 text-amber-600 flex items-center justify-center shrink-0 text-lg">
+                        <i class="fas fa-hourglass-half"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="text-xs font-bold uppercase tracking-wider text-amber-700">In-Progress Session</span>
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white text-amber-700 border border-amber-200">
+                                Attempt #{{ session.attempt_number }}
+                            </span>
+                        </div>
+                        <h2 class="text-base sm:text-lg font-bold text-gray-900 mt-0.5">{{ session.exam.title }}</h2>
+                        <p class="text-xs text-gray-600">
+                            ~{{ session.remaining_minutes }} min remaining &bull; Started {{ session.started_at|timesince }} ago
+                        </p>
+                    </div>
+                </div>
+                <a href="{% url 'exam:start_exam' session.exam.uuid %}"
+                    class="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-amber-600 text-white font-bold text-sm hover:bg-amber-700 transition shadow-sm shrink-0">
+                    <i class="fas fa-play text-xs"></i> Resume Exam
+                </a>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
 
         <!-- KPI SUMMARY METRICS -->
         <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
@@ -42,6 +86,7 @@
                     <span class="text-3xl font-extrabold text-gray-900">{{ total_exams }}</span>
                     <span class="text-xs text-gray-500 ml-1">completed</span>
                 </div>
+                <p class="text-xs text-gray-400 mt-1">Avg percentage: <span class="font-semibold text-gray-600">{{ avg_percentage }}%</span></p>
             </div>
 
             <!-- Average Score -->
@@ -56,6 +101,7 @@
                     <span class="text-3xl font-extrabold text-gray-900">{{ avg_score }}</span>
                     <span class="text-xs text-gray-500 ml-1">pts</span>
                 </div>
+                <p class="text-xs text-gray-400 mt-1">Best score: <span class="font-semibold text-gray-600">{{ best_score }} pts</span></p>
             </div>
 
             <!-- Overall Accuracy -->
@@ -70,6 +116,9 @@
                     <span class="text-3xl font-extrabold text-emerald-600">{{ accuracy_rate }}%</span>
                     <span class="text-xs text-gray-400">of attempted</span>
                 </div>
+                <div class="w-full bg-gray-100 h-1.5 rounded-full overflow-hidden mt-2.5">
+                    <div class="bg-emerald-500 h-full rounded-full" style="width: {{ accuracy_rate }}%;"></div>
+                </div>
             </div>
 
             <!-- Questions Correct -->
@@ -82,72 +131,273 @@
                 </div>
                 <div class="mt-3">
                     <span class="text-3xl font-extrabold text-gray-900">{{ total_correct }}</span>
-                    <span class="text-xs text-gray-400 ml-1">/ {{ total_attempted }} attempted</span>
+                    <span class="text-xs text-gray-400 ml-1">/ {{ total_attempted }}</span>
                 </div>
+                <p class="text-xs text-gray-400 mt-1">{{ total_questions_encountered }} total questions seen</p>
             </div>
         </div>
 
-        <!-- PERFORMANCE ACCURACY BREAKDOWN BAR -->
-        {% if total_attempted > 0 %}
-        <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm space-y-3">
-            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
-                    <i class="fas fa-chart-pie text-indigo-500"></i> Overall Answer Distribution
-                </h2>
-                <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold">
-                    <span class="inline-flex items-center gap-1.5 text-emerald-700">
-                        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Correct: {{ total_correct }}
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 text-rose-700">
-                        <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Wrong: {{ total_wrong }}
-                    </span>
-                    <span class="inline-flex items-center gap-1.5 text-amber-700">
-                        <span class="w-2.5 h-2.5 rounded-full bg-amber-500"></span> Skipped: {{ total_unanswered }}
+        <!-- ANALYTICS ROW: SCORE TREND + ANSWER DISTRIBUTION -->
+        {% if total_exams > 0 %}
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
+            <!-- Score Trend Chart -->
+            <div class="lg:col-span-2 bg-white rounded-2xl p-6 border border-gray-100 shadow-sm space-y-4"
+                x-data="{ activeIdx: {{ trend_points|length|add:'-1' }} }">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                            <i class="fas fa-chart-area text-indigo-500"></i> Recent Score Trend
+                        </h2>
+                        <p class="text-xs text-gray-400">Hover or tap any point to inspect that attempt.</p>
+                    </div>
+                    <span class="text-xs font-semibold px-2.5 py-1 rounded-full bg-indigo-50 text-indigo-700 self-start sm:self-auto">
+                        Last {{ trend_points|length }} attempt{{ trend_points|length|pluralize }}
                     </span>
                 </div>
+
+                {% if trend_points %}
+                <div class="relative">
+                    <svg viewBox="0 0 600 170" class="w-full h-44 overflow-visible" role="img" aria-label="Score trend chart">
+                        <defs>
+                            <linearGradient id="scoreTrendFill" x1="0" y1="0" x2="0" y2="1">
+                                <stop offset="0%" stop-color="#6366f1" stop-opacity="0.28" />
+                                <stop offset="100%" stop-color="#6366f1" stop-opacity="0.0" />
+                            </linearGradient>
+                        </defs>
+                        <!-- Reference grid lines -->
+                        <line x1="36" y1="20" x2="564" y2="20" stroke="#e5e7eb" stroke-dasharray="4 4" stroke-width="1" />
+                        <line x1="36" y1="78" x2="564" y2="78" stroke="#e5e7eb" stroke-dasharray="4 4" stroke-width="1" />
+                        <line x1="36" y1="136" x2="564" y2="136" stroke="#e5e7eb" stroke-width="1" />
+                        <text x="4" y="24" class="fill-gray-400 text-[10px]">100%</text>
+                        <text x="10" y="82" class="fill-gray-400 text-[10px]">50%</text>
+                        <text x="16" y="140" class="fill-gray-400 text-[10px]">0%</text>
+
+                        {% if trend_points|length > 1 %}
+                        <polygon points="{{ trend_area }}" fill="url(#scoreTrendFill)" />
+                        <polyline points="{{ trend_polyline }}" fill="none" stroke="#6366f1" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
+                        {% endif %}
+
+                        {% for pt in trend_points %}
+                        <g class="cursor-pointer" @mouseenter="activeIdx = {{ forloop.counter0 }}" @click="activeIdx = {{ forloop.counter0 }}">
+                            <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="12" fill="transparent" />
+                            <circle cx="{{ pt.x }}" cy="{{ pt.y }}" r="5"
+                                :class="activeIdx === {{ forloop.counter0 }} ? 'fill-indigo-600 stroke-white' : 'fill-white stroke-indigo-500'"
+                                stroke-width="2.5" />
+                            <text x="{{ pt.x }}" y="156" text-anchor="middle" class="fill-gray-400 text-[10px]">{{ pt.date }}</text>
+                        </g>
+                        {% endfor %}
+                    </svg>
+
+                    <!-- Selected Point Readout -->
+                    <div class="mt-2 pt-3 border-t border-gray-100 flex flex-wrap items-center justify-between gap-2 text-xs">
+                        {% for pt in trend_points %}
+                        <div x-show="activeIdx === {{ forloop.counter0 }}" x-cloak class="flex flex-wrap items-center justify-between w-full gap-2">
+                            <div class="font-semibold text-gray-800 truncate max-w-xs">
+                                {{ pt.title }}
+                                <span class="text-gray-400 font-normal ml-1">(Attempt #{{ pt.attempt }})</span>
+                            </div>
+                            <div class="flex items-center gap-3">
+                                <span class="text-gray-500">{{ pt.score }} / {{ pt.total }} pts</span>
+                                <span class="px-2.5 py-0.5 rounded-full font-bold
+                                    {% if pt.percentage >= 70 %}bg-emerald-50 text-emerald-700
+                                    {% elif pt.percentage >= 40 %}bg-amber-50 text-amber-700
+                                    {% else %}bg-rose-50 text-rose-700{% endif %}">
+                                    {{ pt.percentage }}%
+                                </span>
+                            </div>
+                        </div>
+                        {% endfor %}
+                    </div>
+                </div>
+                {% endif %}
             </div>
 
-            <!-- Stacked Progress Bar -->
-            <div class="w-full bg-gray-100 h-3 rounded-full overflow-hidden flex">
-                <div class="bg-emerald-500 h-full transition-all duration-500" style="width: {% widthratio total_correct total_questions_encountered 100 %}%;"></div>
-                <div class="bg-rose-500 h-full transition-all duration-500" style="width: {% widthratio total_wrong total_questions_encountered 100 %}%;"></div>
-                <div class="bg-amber-400 h-full transition-all duration-500" style="width: {% widthratio total_unanswered total_questions_encountered 100 %}%;"></div>
+            <!-- Overall Answer Distribution -->
+            <div class="bg-white rounded-2xl p-6 border border-gray-100 shadow-sm flex flex-col justify-between space-y-5">
+                <div class="space-y-1">
+                    <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
+                        <i class="fas fa-chart-pie text-indigo-500"></i> Answer Breakdown
+                    </h2>
+                    <p class="text-xs text-gray-400">Cumulative accuracy across all submitted exams.</p>
+                </div>
+
+                {% if total_questions_encountered > 0 %}
+                <div class="space-y-4">
+                    <div class="w-full bg-gray-100 h-3.5 rounded-full overflow-hidden flex">
+                        <div class="bg-emerald-500 h-full transition-all duration-500" style="width: {% widthratio total_correct total_questions_encountered 100 %}%;"></div>
+                        <div class="bg-rose-500 h-full transition-all duration-500" style="width: {% widthratio total_wrong total_questions_encountered 100 %}%;"></div>
+                        <div class="bg-amber-400 h-full transition-all duration-500" style="width: {% widthratio total_unanswered total_questions_encountered 100 %}%;"></div>
+                    </div>
+
+                    <div class="space-y-2.5 text-xs font-semibold">
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-emerald-50 text-emerald-700">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Correct Answers
+                            </span>
+                            <span>{{ total_correct }} ({% widthratio total_correct total_questions_encountered 100 %}%)</span>
+                        </div>
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-rose-50 text-rose-700">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span> Wrong Answers
+                            </span>
+                            <span>{{ total_wrong }} ({% widthratio total_wrong total_questions_encountered 100 %}%)</span>
+                        </div>
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-amber-50 text-amber-700">
+                            <span class="inline-flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Skipped Questions
+                            </span>
+                            <span>{{ total_unanswered }} ({% widthratio total_unanswered total_questions_encountered 100 %}%)</span>
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
+
+        <!-- AVAILABLE EXAMS SECTION -->
+        {% if available_exams %}
+        <div class="space-y-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
+                        <i class="fas fa-bolt text-indigo-600"></i> Available Exams
+                    </h2>
+                    <p class="text-xs text-gray-500 mt-0.5">Jump straight into an active assessment or continue where you left off.</p>
+                </div>
+                <a href="{% url 'exam:exam_list' %}" class="text-xs font-semibold text-indigo-600 hover:underline flex items-center gap-1">
+                    View All <i class="fas fa-arrow-right text-[10px]"></i>
+                </a>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                {% for exam in available_exams %}
+                <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md transition flex flex-col justify-between gap-4">
+                    <div class="space-y-2">
+                        <div class="flex items-start justify-between gap-2">
+                            <h3 class="text-base font-bold text-gray-900 leading-snug">{{ exam.title }}</h3>
+                            {% if exam.negative_marks > 0 %}
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-50 text-rose-700 shrink-0">
+                                -{{ exam.negative_marks }} neg
+                            </span>
+                            {% endif %}
+                        </div>
+                        {% if exam.description %}
+                        <p class="text-xs text-gray-500 line-clamp-2">{{ exam.description|truncatechars:100 }}</p>
+                        {% endif %}
+                        <div class="flex flex-wrap items-center gap-3 text-xs text-gray-500 pt-1">
+                            <span class="inline-flex items-center gap-1"><i class="far fa-clock text-indigo-500"></i> {{ exam.duration }}m</span>
+                            <span class="inline-flex items-center gap-1"><i class="far fa-list-alt text-indigo-500"></i> {{ exam.total_questions }} Qs</span>
+                            <span class="inline-flex items-center gap-1">
+                                <i class="fas fa-redo text-indigo-500"></i>
+                                {% if exam.max_attempts %}
+                                    {{ exam.attempts_used }}/{{ exam.max_attempts }} attempts
+                                {% else %}
+                                    {{ exam.attempts_used }} used (Unlimited)
+                                {% endif %}
+                            </span>
+                        </div>
+                    </div>
+
+                    <div class="pt-3 border-t border-gray-100 flex items-center justify-between">
+                        <span class="text-xs font-semibold text-gray-500">
+                            {{ exam.marks_per_question }} pt/Q
+                        </span>
+                        {% if exam.has_active_session %}
+                        <a href="{% url 'exam:start_exam' exam.uuid %}"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 text-white text-xs font-bold hover:bg-amber-700 transition">
+                            <i class="fas fa-play text-[10px]"></i> Resume
+                        </a>
+                        {% elif exam.is_upcoming %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-semibold">
+                            <i class="far fa-calendar"></i> Upcoming
+                        </span>
+                        {% elif exam.can_attempt %}
+                        <a href="{% url 'exam:start_exam' exam.uuid %}"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700 transition">
+                            {% if exam.attempts_used > 0 %}Retake Exam{% else %}Start Exam{% endif %}
+                            <i class="fas fa-arrow-right text-[10px]"></i>
+                        </a>
+                        {% else %}
+                        <span class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-gray-100 text-gray-500 text-xs font-semibold">
+                            Limit Reached
+                        </span>
+                        {% endif %}
+                    </div>
+                </div>
+                {% endfor %}
             </div>
         </div>
         {% endif %}
 
         <!-- EXAM HISTORY SECTION -->
-        <div class="space-y-4">
-            <div class="flex items-center justify-between">
+        <div id="exam-history" class="space-y-4" x-data="{ perfFilter: 'all' }">
+            <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div>
                     <h2 class="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
                         <i class="fas fa-history text-indigo-600"></i> Previous Exam Results
                     </h2>
-                    <p class="text-xs text-gray-500 mt-0.5">Click any exam to view the full question breakdown, correct answers, and explanations.</p>
+                    <p class="text-xs text-gray-500 mt-0.5">Search your attempts or filter by score tier to review answers and explanations.</p>
                 </div>
-                <span class="px-3 py-1 bg-indigo-50 text-indigo-700 text-xs font-semibold rounded-full border border-indigo-100">
-                    {{ submitted_exams|length }} Total
-                </span>
+
+                <!-- Search & Filter Controls -->
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                    <form method="get" action="{% url 'home:student-dashboard' %}#exam-history" class="relative">
+                        <input type="text" name="q" value="{{ search_query }}" placeholder="Search exam title..."
+                            class="w-full sm:w-56 pl-9 pr-8 py-2 rounded-xl border border-gray-200 bg-white text-xs font-medium focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                        <i class="fas fa-search absolute left-3 top-2.5 text-gray-400 text-xs"></i>
+                        {% if search_query %}
+                        <a href="{% url 'home:student-dashboard' %}#exam-history" title="Clear search"
+                            class="absolute right-2.5 top-2 text-gray-400 hover:text-gray-600 text-xs">
+                            <i class="fas fa-times"></i>
+                        </a>
+                        {% endif %}
+                    </form>
+
+                    <div class="inline-flex rounded-xl bg-white border border-gray-200 p-1 text-xs font-semibold">
+                        <button type="button" @click="perfFilter = 'all'"
+                            :class="perfFilter === 'all' ? 'bg-indigo-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+                            class="px-3 py-1.5 rounded-lg transition">All</button>
+                        <button type="button" @click="perfFilter = 'high'"
+                            :class="perfFilter === 'high' ? 'bg-emerald-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+                            class="px-3 py-1.5 rounded-lg transition">70%+</button>
+                        <button type="button" @click="perfFilter = 'review'"
+                            :class="perfFilter === 'review' ? 'bg-rose-600 text-white' : 'text-gray-600 hover:text-gray-900'"
+                            class="px-3 py-1.5 rounded-lg transition">&lt;50%</button>
+                    </div>
+                </div>
             </div>
 
             {% if submitted_exams %}
             <div class="space-y-3">
                 {% for item in submitted_exams %}
-                <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md transition flex flex-col md:flex-row md:items-center justify-between gap-5 group">
-                    
-                    <!-- Left: Title & Date -->
+                <div x-show="perfFilter === 'all' || (perfFilter === 'high' && {{ item.score_percentage }} >= 70) || (perfFilter === 'review' && {{ item.score_percentage }} < 50)"
+                    class="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md transition flex flex-col md:flex-row md:items-center justify-between gap-5 group">
+
+                    <!-- Left: Title, Attempt & Metadata -->
                     <div class="space-y-1.5">
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                             <h3 class="text-lg font-bold text-gray-900 group-hover:text-indigo-600 transition">
                                 {{ item.exam.title }}
                             </h3>
-                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60">
-                                Completed
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-50 text-indigo-700 border border-indigo-100">
+                                Attempt #{{ item.attempt_number }}
                             </span>
+                            <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold
+                                {% if item.score_percentage >= 70 %}bg-emerald-50 text-emerald-700 border border-emerald-200/60
+                                {% elif item.score_percentage >= 40 %}bg-amber-50 text-amber-700 border border-amber-200/60
+                                {% else %}bg-rose-50 text-rose-700 border border-rose-200/60{% endif %}">
+                                {{ item.score_percentage }}%
+                            </span>
+                            {% if item.warning_count > 0 %}
+                            <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-700 border border-amber-200/60" title="Proctoring warnings recorded">
+                                <i class="fas fa-exclamation-triangle text-[10px]"></i> {{ item.warning_count }} warning{{ item.warning_count|pluralize }}
+                            </span>
+                            {% endif %}
                         </div>
-                        <p class="text-xs text-gray-400 flex items-center gap-2">
-                            <i class="far fa-calendar-alt text-gray-400"></i>
-                            Submitted on {{ item.submitted_at|date:"M d, Y • h:i A" }}
+                        <p class="text-xs text-gray-400 flex flex-wrap items-center gap-3">
+                            <span><i class="far fa-calendar-alt mr-1"></i> {{ item.submitted_at|date:"M d, Y • h:i A" }}</span>
+                            <span><i class="far fa-clock mr-1"></i> Duration: {{ item.duration_taken }}</span>
                         </p>
                     </div>
 
@@ -182,6 +432,29 @@
                 {% endfor %}
             </div>
 
+            <!-- PAGINATION -->
+            {% if is_paginated %}
+            <div class="flex items-center justify-between pt-4 border-t border-gray-200 text-xs font-semibold">
+                <span class="text-gray-500">
+                    Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }} ({{ page_obj.paginator.count }} total)
+                </span>
+                <div class="flex items-center gap-2">
+                    {% if page_obj.has_previous %}
+                    <a href="?page={{ page_obj.previous_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}#exam-history"
+                        class="px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition">
+                        <i class="fas fa-chevron-left mr-1"></i> Previous
+                    </a>
+                    {% endif %}
+                    {% if page_obj.has_next %}
+                    <a href="?page={{ page_obj.next_page_number }}{% if search_query %}&q={{ search_query|urlencode }}{% endif %}#exam-history"
+                        class="px-3.5 py-2 rounded-xl bg-white border border-gray-200 text-gray-700 hover:bg-gray-50 transition">
+                        Next <i class="fas fa-chevron-right ml-1"></i>
+                    </a>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+
             {% else %}
             <!-- EMPTY STATE -->
             <div class="bg-white rounded-3xl p-12 text-center border border-gray-100 shadow-sm space-y-4">
@@ -189,15 +462,28 @@
                     <i class="fas fa-clipboard-list"></i>
                 </div>
                 <div class="space-y-1">
-                    <h3 class="text-lg font-bold text-gray-800">No exams taken yet</h3>
+                    <h3 class="text-lg font-bold text-gray-800">
+                        {% if search_query %}No matching exams found{% else %}No exams taken yet{% endif %}
+                    </h3>
                     <p class="text-sm text-gray-500 max-w-sm mx-auto">
+                        {% if search_query %}
+                        No submitted attempts matched "{{ search_query }}". Try clearing your search filter.
+                        {% else %}
                         Once you complete an exam, your score, question breakdowns, and in-depth answer explanations will appear here.
+                        {% endif %}
                     </p>
                 </div>
+                {% if search_query %}
+                <a href="{% url 'home:student-dashboard' %}#exam-history"
+                    class="inline-block px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition shadow-sm text-sm">
+                    Clear Search
+                </a>
+                {% else %}
                 <a href="{% url 'exam:exam_list' %}"
                     class="inline-block px-6 py-3 bg-indigo-600 text-white font-semibold rounded-xl hover:bg-indigo-700 transition shadow-sm text-sm">
                     Browse Available Exams
                 </a>
+                {% endif %}
             </div>
             {% endif %}
         </div>

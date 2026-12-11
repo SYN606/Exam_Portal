@@ -14,106 +14,17 @@
   <!-- Prevent flash of wrong theme before paint -->
   <script>
     (function () {
-      const saved = localStorage.getItem('theme');
+      const mode = localStorage.getItem('theme') || 'system';
       const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      if (saved === 'dark' || (!saved && prefersDark)) {
-        document.documentElement.classList.add('dark');
-      }
+      const isDark = mode === 'dark' || (mode === 'system' && prefersDark);
+      document.documentElement.classList.toggle('dark', isDark);
+      document.documentElement.dataset.themeMode = mode;
     })();
   </script>
 
-  <!-- Compiled Tailwind CSS -->
+  <!-- Compiled Tailwind CSS & ExamPortal Theme Tokens -->
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}" />
-
-  <style>
-    [x-cloak] {
-      display: none !important;
-    }
-
-    /* Consistent dark mode surface & typography support across all portal pages */
-    html.dark body {
-      background-color: #030712;
-      color: #f3f4f6;
-    }
-
-    html.dark .bg-white {
-      background-color: #111827 !important;
-    }
-
-    html.dark .bg-white\/80 {
-      background-color: rgba(17, 24, 39, 0.85) !important;
-    }
-
-    html.dark .bg-gray-50,
-    html.dark .bg-gray-50\/50 {
-      background-color: #0b1120 !important;
-    }
-
-    html.dark .bg-gray-100 {
-      background-color: #1f2937 !important;
-    }
-
-    html.dark .bg-indigo-50,
-    html.dark .bg-indigo-50\/60,
-    html.dark .bg-indigo-100\/60 {
-      background-color: rgba(49, 46, 129, 0.45) !important;
-    }
-
-    html.dark .text-indigo-600 {
-      color: #818cf8 !important;
-    }
-
-    html.dark .text-indigo-700 {
-      color: #a5b4fc !important;
-    }
-
-    html.dark .bg-emerald-50,
-    html.dark .bg-green-100 {
-      background-color: rgba(6, 78, 59, 0.4) !important;
-    }
-
-    html.dark .bg-rose-50,
-    html.dark .bg-red-50,
-    html.dark .bg-red-100 {
-      background-color: rgba(136, 19, 55, 0.38) !important;
-    }
-
-    html.dark .bg-amber-50,
-    html.dark .bg-yellow-100 {
-      background-color: rgba(120, 53, 15, 0.4) !important;
-    }
-
-    html.dark .bg-blue-50 {
-      background-color: rgba(30, 58, 138, 0.38) !important;
-    }
-
-    html.dark .border-gray-100,
-    html.dark .border-gray-200 {
-      border-color: #1f2937 !important;
-    }
-
-    html.dark .text-gray-900,
-    html.dark .text-gray-800 {
-      color: #f3f4f6 !important;
-    }
-
-    html.dark .text-gray-700 {
-      color: #d1d5db !important;
-    }
-
-    html.dark .text-gray-600,
-    html.dark .text-gray-500 {
-      color: #9ca3af !important;
-    }
-
-    html.dark input:not([type="radio"]):not([type="checkbox"]),
-    html.dark select,
-    html.dark textarea {
-      background-color: #1f2937 !important;
-      color: #f3f4f6 !important;
-      border-color: #374151 !important;
-    }
-  </style>
+  <link rel="stylesheet" href="{% static 'css/theme.css' %}" />
 
   <!-- Font Awesome CDN -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
@@ -174,11 +85,53 @@
   {% endblock %}
 
   <script>
-    function togglePortalTheme() {
-      const isDark = document.documentElement.classList.toggle('dark');
-      localStorage.setItem('theme', isDark ? 'dark' : 'light');
-      window.dispatchEvent(new CustomEvent('portal-theme-changed', { detail: { isDark } }));
-    }
+    (function () {
+      const mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+
+      function applyTheme(mode) {
+        const resolvedMode = (mode === 'light' || mode === 'dark' || mode === 'system') ? mode : 'system';
+        const isDark = resolvedMode === 'dark' || (resolvedMode === 'system' && Boolean(mediaQuery && mediaQuery.matches));
+        document.documentElement.classList.toggle('dark', isDark);
+        document.documentElement.dataset.themeMode = resolvedMode;
+        window.dispatchEvent(new CustomEvent('portal-theme-changed', {
+          detail: { mode: resolvedMode, isDark }
+        }));
+        return isDark;
+      }
+
+      window.PortalTheme = {
+        getMode() {
+          return localStorage.getItem('theme') || 'system';
+        },
+        isDark() {
+          return document.documentElement.classList.contains('dark');
+        },
+        set(mode) {
+          localStorage.setItem('theme', mode);
+          return applyTheme(mode);
+        },
+        cycle() {
+          const order = ['light', 'dark', 'system'];
+          const next = order[(order.indexOf(this.getMode()) + 1) % order.length];
+          return this.set(next);
+        },
+        toggle() {
+          return this.set(this.isDark() ? 'light' : 'dark');
+        }
+      };
+
+      window.togglePortalTheme = function () {
+        return window.PortalTheme.toggle();
+      };
+
+      if (mediaQuery && mediaQuery.addEventListener) {
+        mediaQuery.addEventListener('change', function () {
+          if (window.PortalTheme.getMode() === 'system') {
+            applyTheme('system');
+          }
+        });
+      }
+    })();
   </script>
 
   {% block extra_scripts %}

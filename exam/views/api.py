@@ -46,7 +46,11 @@ class SaveAnswerView(LoginRequiredMixin, View):
             now = timezone.now()
             err, _ = _validate_active_session(participant, now)
             if err:
-                return JsonResponse({"error": err}, status=400)
+                payload: dict[str, object] = {"error": err}
+                if not participant.exam.is_active:
+                    payload["exam_inactive"] = True
+                    payload["redirect_url"] = "/exam/"
+                return JsonResponse(payload, status=400)
 
             exam = participant.exam
 
@@ -104,7 +108,7 @@ class SubmitExamView(LoginRequiredMixin, View):
 
             now = timezone.now()
             err, is_expired = _validate_active_session(participant, now)
-            if err:
+            if err and err != "Exam is no longer active":
                 if is_expired:
                     participant.is_submitted = True
                     participant.submitted_at = now
@@ -295,7 +299,11 @@ class GetQuestionView(LoginRequiredMixin, View):
             now = timezone.now()
             err, _ = _validate_active_session(participant, now)
             if err:
-                return JsonResponse({"error": err}, status=400)
+                payload: dict[str, object] = {"error": err}
+                if not participant.exam.is_active:
+                    payload["exam_inactive"] = True
+                    payload["redirect_url"] = "/exam/"
+                return JsonResponse(payload, status=400)
 
             exam = participant.exam
 

@@ -2,14 +2,29 @@
     x-data="{
         open: false,
         userDropdown: false,
+        themeMenu: false,
+        themeMode: localStorage.getItem('theme') || 'system',
         isDark: document.documentElement.classList.contains('dark'),
-        toggleTheme() {
-            togglePortalTheme();
+        setTheme(mode) {
+            if (window.PortalTheme) {
+                window.PortalTheme.set(mode);
+            }
+            this.themeMode = mode;
+            this.isDark = document.documentElement.classList.contains('dark');
+            this.themeMenu = false;
+        },
+        cycleTheme() {
+            if (window.PortalTheme) {
+                window.PortalTheme.cycle();
+                this.themeMode = window.PortalTheme.getMode();
+            } else {
+                togglePortalTheme();
+            }
             this.isDark = document.documentElement.classList.contains('dark');
         }
     }"
-    @portal-theme-changed.window="isDark = $event.detail.isDark"
-    @keydown.escape.window="open = false; userDropdown = false">
+    @portal-theme-changed.window="isDark = $event.detail.isDark; if ($event.detail.mode) themeMode = $event.detail.mode"
+    @keydown.escape.window="open = false; userDropdown = false; themeMenu = false">
 
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex items-center justify-between">
 
@@ -55,13 +70,39 @@
                 Contact
             </a>
 
-            <!-- DARK / LIGHT MODE TOGGLE (DESKTOP) -->
-            <button type="button" @click="toggleTheme()"
-                :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
-                :title="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
-                class="h-9 w-9 flex items-center justify-center rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-amber-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition focus:outline-none focus:ring-2 focus:ring-indigo-500">
-                <i class="fas text-sm" :class="isDark ? 'fa-sun' : 'fa-moon'"></i>
-            </button>
+            <!-- THEME SELECTOR (LIGHT / DARK / SYSTEM) -->
+            <div class="relative" @click.away="themeMenu = false">
+                <button type="button" @click="themeMenu = !themeMenu"
+                    :aria-expanded="themeMenu"
+                    aria-label="Select color theme"
+                    :title="'Theme: ' + themeMode"
+                    class="h-9 px-2.5 flex items-center gap-1.5 rounded-xl bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-amber-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition focus:outline-none focus:ring-2 focus:ring-indigo-500 text-xs font-semibold">
+                    <i class="fas text-sm" :class="themeMode === 'system' ? 'fa-desktop' : (isDark ? 'fa-moon' : 'fa-sun')"></i>
+                    <span class="capitalize" x-text="themeMode"></span>
+                </button>
+
+                <div x-show="themeMenu" x-cloak x-transition
+                    class="absolute right-0 mt-2 w-36 bg-white dark:bg-gray-900 rounded-xl shadow-lg border border-gray-100 dark:border-gray-800 py-1.5 z-50 text-xs font-semibold">
+                    <button type="button" @click="setTheme('light')"
+                        class="w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-gray-800 transition"
+                        :class="themeMode === 'light' ? 'text-indigo-600' : 'text-gray-700 dark:text-gray-200'">
+                        <span class="flex items-center gap-2"><i class="fas fa-sun text-amber-500 w-3.5"></i> Light</span>
+                        <i class="fas fa-check text-[10px]" x-show="themeMode === 'light'"></i>
+                    </button>
+                    <button type="button" @click="setTheme('dark')"
+                        class="w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-gray-800 transition"
+                        :class="themeMode === 'dark' ? 'text-indigo-600' : 'text-gray-700 dark:text-gray-200'">
+                        <span class="flex items-center gap-2"><i class="fas fa-moon text-indigo-400 w-3.5"></i> Dark</span>
+                        <i class="fas fa-check text-[10px]" x-show="themeMode === 'dark'"></i>
+                    </button>
+                    <button type="button" @click="setTheme('system')"
+                        class="w-full px-3.5 py-2 text-left flex items-center justify-between hover:bg-indigo-50 dark:hover:bg-gray-800 transition"
+                        :class="themeMode === 'system' ? 'text-indigo-600' : 'text-gray-700 dark:text-gray-200'">
+                        <span class="flex items-center gap-2"><i class="fas fa-desktop text-gray-400 w-3.5"></i> System</span>
+                        <i class="fas fa-check text-[10px]" x-show="themeMode === 'system'"></i>
+                    </button>
+                </div>
+            </div>
 
             <!-- AUTH BUTTON & PROFILE DROPDOWN -->
             {% if request.user.is_authenticated %}
@@ -128,10 +169,12 @@
 
         <!-- MOBILE CONTROLS (THEME + HAMBURGER) -->
         <div class="flex items-center gap-2 md:hidden">
-            <button type="button" @click="toggleTheme()"
-                :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
-                class="h-9 w-9 flex items-center justify-center rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-amber-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition">
-                <i class="fas text-sm" :class="isDark ? 'fa-sun' : 'fa-moon'"></i>
+            <button type="button" @click="cycleTheme()"
+                :aria-label="'Theme: ' + themeMode + ' (tap to switch)'"
+                :title="'Theme: ' + themeMode"
+                class="h-9 px-2.5 flex items-center gap-1.5 rounded-lg bg-gray-100 dark:bg-gray-800 text-gray-700 dark:text-amber-300 hover:bg-gray-200 dark:hover:bg-gray-700 transition text-xs font-semibold">
+                <i class="fas text-sm" :class="themeMode === 'system' ? 'fa-desktop' : (isDark ? 'fa-moon' : 'fa-sun')"></i>
+                <span class="capitalize" x-text="themeMode"></span>
             </button>
 
             <button @click="open = !open" :aria-expanded="open" aria-label="Toggle navigation menu"

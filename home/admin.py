@@ -1,7 +1,12 @@
-from django.contrib import admin
+from collections import defaultdict
+from django import forms
+from django.contrib import admin, messages
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
-from django.contrib.auth.models import Group
+from django.contrib.auth.models import Group, Permission
+from django.db.models import Avg, Count, Q
+from django.template.loader import render_to_string
+from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from unfold.admin import ModelAdmin
 from unfold.decorators import display
@@ -12,9 +17,95 @@ from .models import ContactMessage, User
 admin.site.unregister(Group)
 
 
+class GroupedPermissionsWidget(forms.CheckboxSelectMultiple):
+    """Render permissions grouped by app and model in a searchable card grid."""
+
+    def render(self, name, value, attrs=None, renderer=None):
+        selected_ids = {str(v) for v in (value or [])}
+        grouped = defaultdict(list)
+        ct_map = {}
+        all_perms = Permission.objects.select_related("content_type").order_by(
+            "content_type__app_label",
+            "content_type__model",
+            "codename",
+        )
+        for perm in all_perms:
+            app_label = perm.content_type.app_label
+            model_name = perm.content_type.model
+            ct_map[(app_label, model_name)] = perm.content_type
+            grouped[(app_label, model_name)].append({
+                "id": str(perm.pk),
+                "codename": perm.codename,
+                "label": perm.name,
+            })
+
+        permission_groups = []
+        total_permissions = 0
+        for (app_label, model_name), perms in grouped.items():
+            total_permissions += len(perms)
+            app_display = app_label.replace("_", " ").title()
+            model_cls = ct_map[(app_label, model_name)].model_class()
+            model_display = (
+                str(model_cls._meta.verbose_name_plural).title()
+                if model_cls is not None
+                else model_name.replace("_", " ").title()
+            )
+            search_text = " ".join([app_display, model_display] + [p["label"] for p in perms])
+            permission_groups.append({
+                "key": f"{app_label}_{model_name}",
+                "app_label": app_display,
+                "model_label": model_display,
+                "permissions": perms,
+                "search_text": search_text,
+            })
+
+        html = render_to_string(
+            "admin/widgets/grouped_permissions.html",
+            {
+                "widget_name": name,
+                "selected_ids": selected_ids,
+                "permission_groups": permission_groups,
+                "total_permissions": total_permissions,
+            },
+        )
+        return mark_safe(html)
+
+
+class GroupAdminForm(forms.ModelForm):
+    permissions = forms.ModelMultipleChoiceField(
+        queryset=Permission.objects.all(),
+        required=False,
+        widget=GroupedPermissionsWidget,
+    )
+
+    class Meta:
+        model = Group
+        fields = ("name", "permissions")
+
+
 @admin.register(Group)
 class GroupAdmin(BaseGroupAdmin, ModelAdmin):
-    pass
+    form = GroupAdminForm
+    list_display = ("name", "permission_count", "user_count")
+    search_fields = ("name",)
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            perm_count=Count("permissions", distinct=True),
+            member_count=Count("user", distinct=True),
+        )
+
+    @admin.display(description=_("Permissions"), ordering="perm_count")
+    def permission_count(self, obj: Group) -> int:
+        if hasattr(obj, "perm_count"):
+            return obj.perm_count
+        return obj.permissions.count()
+
+    @admin.display(description=_("Members"), ordering="member_count")
+    def user_count(self, obj: Group) -> int:
+        if hasattr(obj, "member_count"):
+            return obj.member_count
+        return User.objects.filter(groups=obj).count()
 
 
 @admin.register(User)
@@ -27,6 +118,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         'username',
         'email',
         'role_badge',
+        'exam_stats_display',
         'is_staff',
         'is_active',
         'date_joined',
@@ -35,8 +127,41 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
     list_filter_submit = True
     search_fields = ('username', 'email', 'first_name', 'last_name')
     ordering = ('-date_joined', )
+    actions = ['clear_security_recovery']
 
     readonly_fields = ('security_answer', )
+
+    def get_queryset(self, request):
+        return super().get_queryset(request).annotate(
+            completed_exams=Count(
+                "participants",
+                filter=Q(participants__is_submitted=True),
+                distinct=True,
+            ),
+            avg_exam_score=Avg(
+                "participants__score",
+                filter=Q(participants__is_submitted=True),
+            ),
+        )
+
+    @admin.display(description=_("Exam Performance"), ordering="completed_exams")
+    def exam_stats_display(self, obj: User) -> str:
+        completed = getattr(obj, "completed_exams", 0) or 0
+        if completed == 0:
+            return "—"
+        avg_score = getattr(obj, "avg_exam_score", None)
+        if avg_score is not None:
+            return f"{completed} exam{'s' if completed != 1 else ''} (avg {avg_score:.1f})"
+        return f"{completed} exam{'s' if completed != 1 else ''}"
+
+    @admin.action(description="Clear security recovery question & answer")
+    def clear_security_recovery(self, request, queryset):
+        updated = queryset.update(security_question="", security_answer="")
+        self.message_user(
+            request,
+            f"Cleared security recovery details for {updated} user(s).",
+            messages.SUCCESS,
+        )
 
     @display(
         description=_("Role"),

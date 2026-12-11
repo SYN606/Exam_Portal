@@ -1,0 +1,308 @@
+/* ==========================================================================
+   ExamPortal Design System — Light & Dark Theme Tokens
+   ========================================================================== */
+
+:root {
+  color-scheme: light;
+
+  /* Surfaces */
+  --ep-bg-canvas: #f8fafc;
+  --ep-bg-surface: #ffffff;
+  --ep-bg-elevated: #ffffff;
+  --ep-bg-muted: #f1f5f9;
+  --ep-bg-nav: rgba(255, 255, 255, 0.88);
+  --ep-bg-input: #ffffff;
+
+  /* Borders */
+  --ep-border-subtle: #e2e8f0;
+  --ep-border-default: #cbd5e1;
+  --ep-border-strong: #94a3b8;
+
+  /* Typography */
+  --ep-text-primary: #0f172a;
+  --ep-text-secondary: #334155;
+  --ep-text-muted: #64748b;
+
+  /* Brand */
+  --ep-brand: #4f46e5;
+  --ep-brand-hover: #4338ca;
+  --ep-brand-soft: #eef2ff;
+  --ep-brand-text: #4338ca;
+
+  /* Semantic Status */
+  --ep-success-bg: #ecfdf5;
+  --ep-success-text: #047857;
+  --ep-success-border: #a7f3d0;
+
+  --ep-warning-bg: #fffbeb;
+  --ep-warning-text: #b45309;
+  --ep-warning-border: #fde68a;
+
+  --ep-danger-bg: #fff1f2;
+  --ep-danger-text: #be123c;
+  --ep-danger-border: #fecdd3;
+
+  --ep-info-bg: #eff6ff;
+  --ep-info-text: #1d4ed8;
+  --ep-info-border: #bfdbfe;
+
+  /* Elevation & Focus */
+  --ep-shadow-card: 0 1px 3px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ep-shadow-elevated: 0 10px 25px -5px rgba(15, 23, 42, 0.08), 0 4px 10px -6px rgba(15, 23, 42, 0.04);
+  --ep-focus-ring: rgba(79, 70, 229, 0.35);
+}
+
+html.dark {
+  color-scheme: dark;
+
+  /* Surfaces */
+  --ep-bg-canvas: #070b14;
+  --ep-bg-surface: #0f172a;
+  --ep-bg-elevated: #162033;
+  --ep-bg-muted: #1e293b;
+  --ep-bg-nav: rgba(15, 23, 42, 0.86);
+  --ep-bg-input: #0f172a;
+
+  /* Borders */
+  --ep-border-subtle: rgba(148, 163, 184, 0.14);
+  --ep-border-default: rgba(148, 163, 184, 0.24);
+  --ep-border-strong: rgba(148, 163, 184, 0.38);
+
+  /* Typography */
+  --ep-text-primary: #f1f5f9;
+  --ep-text-secondary: #cbd5e1;
+  --ep-text-muted: #94a3b8;
+
+  /* Brand */
+  --ep-brand: #6366f1;
+  --ep-brand-hover: #818cf8;
+  --ep-brand-soft: rgba(99, 102, 241, 0.18);
+  --ep-brand-text: #a5b4fc;
+
+  /* Semantic Status */
+  --ep-success-bg: rgba(16, 185, 129, 0.14);
+  --ep-success-text: #6ee7b7;
+  --ep-success-border: rgba(16, 185, 129, 0.32);
+
+  --ep-warning-bg: rgba(245, 158, 11, 0.15);
+  --ep-warning-text: #fcd34d;
+  --ep-warning-border: rgba(245, 158, 11, 0.32);
+
+  --ep-danger-bg: rgba(244, 63, 94, 0.15);
+  --ep-danger-text: #fda4af;
+  --ep-danger-border: rgba(244, 63, 94, 0.32);
+
+  --ep-info-bg: rgba(59, 130, 246, 0.15);
+  --ep-info-text: #93c5fd;
+  --ep-info-border: rgba(59, 130, 246, 0.32);
+
+  /* Elevation & Focus */
+  --ep-shadow-card: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --ep-shadow-elevated: 0 16px 32px -8px rgba(0, 0, 0, 0.55);
+  --ep-focus-ring: rgba(129, 140, 248, 0.45);
+}
+
+/* Global Canvas & Smooth Transitions */
+html {
+  background-color: var(--ep-bg-canvas);
+  color: var(--ep-text-primary);
+}
+
+body {
+  background-color: var(--ep-bg-canvas) !important;
+  color: var(--ep-text-primary) !important;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+/* Token-backed Dark Mode Surface & Component Mapping */
+html.dark nav.sticky {
+  background-color: var(--ep-bg-nav) !important;
+  border-color: var(--ep-border-subtle) !important;
+}
+
+html.dark .bg-white {
+  background-color: var(--ep-bg-surface) !important;
+  box-shadow: var(--ep-shadow-card);
+}
+
+html.dark .bg-white\/80,
+html.dark .bg-white\/90 {
+  background-color: var(--ep-bg-nav) !important;
+}
+
+html.dark .bg-gray-50,
+html.dark .bg-gray-50\/50,
+html.dark .bg-slate-50 {
+  background-color: var(--ep-bg-canvas) !important;
+}
+
+html.dark .bg-gray-100,
+html.dark .bg-slate-100 {
+  background-color: var(--ep-bg-muted) !important;
+}
+
+html.dark .bg-gray-200 {
+  background-color: #273449 !important;
+}
+
+/* Borders */
+html.dark .border-gray-100,
+html.dark .border-gray-200,
+html.dark .border-slate-100,
+html.dark .border-slate-200 {
+  border-color: var(--ep-border-subtle) !important;
+}
+
+html.dark .border-gray-300 {
+  border-color: var(--ep-border-default) !important;
+}
+
+/* Typography */
+html.dark .text-gray-900,
+html.dark .text-gray-800,
+html.dark .text-slate-900,
+html.dark .text-slate-800 {
+  color: var(--ep-text-primary) !important;
+}
+
+html.dark .text-gray-700,
+html.dark .text-slate-700 {
+  color: var(--ep-text-secondary) !important;
+}
+
+html.dark .text-gray-600,
+html.dark .text-gray-500,
+html.dark .text-gray-400,
+html.dark .text-slate-600,
+html.dark .text-slate-500 {
+  color: var(--ep-text-muted) !important;
+}
+
+/* Brand & Semantic Badges / Panels */
+html.dark .bg-indigo-50,
+html.dark .bg-indigo-50\/60,
+html.dark .bg-indigo-100,
+html.dark .bg-indigo-100\/60 {
+  background-color: var(--ep-brand-soft) !important;
+}
+
+html.dark .text-indigo-600,
+html.dark .text-indigo-700 {
+  color: var(--ep-brand-text) !important;
+}
+
+html.dark .border-indigo-100,
+html.dark .border-indigo-200 {
+  border-color: rgba(129, 140, 248, 0.28) !important;
+}
+
+html.dark .bg-emerald-50,
+html.dark .bg-green-50,
+html.dark .bg-green-100 {
+  background-color: var(--ep-success-bg) !important;
+}
+
+html.dark .text-emerald-700,
+html.dark .text-emerald-600,
+html.dark .text-green-700 {
+  color: var(--ep-success-text) !important;
+}
+
+html.dark .border-emerald-100,
+html.dark .border-emerald-200,
+html.dark .border-emerald-200\/60 {
+  border-color: var(--ep-success-border) !important;
+}
+
+html.dark .bg-amber-50,
+html.dark .bg-amber-100,
+html.dark .bg-yellow-50,
+html.dark .bg-yellow-100 {
+  background-color: var(--ep-warning-bg) !important;
+}
+
+html.dark .text-amber-700,
+html.dark .text-amber-600,
+html.dark .text-yellow-700 {
+  color: var(--ep-warning-text) !important;
+}
+
+html.dark .border-amber-100,
+html.dark .border-amber-200,
+html.dark .border-amber-200\/60 {
+  border-color: var(--ep-warning-border) !important;
+}
+
+html.dark .bg-rose-50,
+html.dark .bg-red-50,
+html.dark .bg-red-100 {
+  background-color: var(--ep-danger-bg) !important;
+}
+
+html.dark .text-rose-700,
+html.dark .text-rose-600,
+html.dark .text-red-700,
+html.dark .text-red-600 {
+  color: var(--ep-danger-text) !important;
+}
+
+html.dark .border-rose-100,
+html.dark .border-rose-200,
+html.dark .border-rose-200\/60 {
+  border-color: var(--ep-danger-border) !important;
+}
+
+html.dark .bg-blue-50 {
+  background-color: var(--ep-info-bg) !important;
+}
+
+html.dark .text-blue-600,
+html.dark .text-blue-700 {
+  color: var(--ep-info-text) !important;
+}
+
+/* Form Controls */
+html.dark input:not([type="radio"]):not([type="checkbox"]):not([type="submit"]):not([type="button"]),
+html.dark select,
+html.dark textarea {
+  background-color: var(--ep-bg-input) !important;
+  color: var(--ep-text-primary) !important;
+  border-color: var(--ep-border-default) !important;
+}
+
+html.dark input::placeholder,
+html.dark textarea::placeholder {
+  color: var(--ep-text-muted) !important;
+}
+
+/* Inline SVG Chart Gridlines & Labels */
+html.dark svg line[stroke="#e5e7eb"] {
+  stroke: rgba(148, 163, 184, 0.2) !important;
+}
+
+html.dark svg text.fill-gray-400 {
+  fill: var(--ep-text-muted) !important;
+}
+
+/* Custom Scrollbar */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--ep-bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--ep-border-default);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--ep-border-strong);
+}
+
+[x-cloak] {
+  display: none !important;
+}

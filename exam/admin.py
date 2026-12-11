@@ -4,11 +4,15 @@ import logging
 from typing import Any
 
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Count, Max, QuerySet
+from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
-from django.shortcuts import redirect, render
-from django.urls import path
+from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import path, reverse
+from django.utils import timezone
+from django.utils.html import format_html, format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import display
 
@@ -30,9 +34,26 @@ def _is_admin(user: Any) -> bool:
     return bool(user.is_superuser or getattr(user, "role", "") == "ADMIN")
 
 
-# INLINE OPTION ADMIN
+# INLINE OPTION ADMIN & VALIDATION
+class OptionInlineFormSet(BaseInlineFormSet):
+    """Ensure each question has at least two options and at least one correct answer."""
+
+    def clean(self) -> None:
+        super().clean()
+        valid_forms = [
+            form for form in self.forms
+            if form.cleaned_data and not form.cleaned_data.get("DELETE", False)
+        ]
+        if len(valid_forms) < 2:
+            raise ValidationError("A question must have at least 2 options.")
+        correct_count = sum(1 for form in valid_forms if form.cleaned_data.get("is_correct"))
+        if correct_count == 0:
+            raise ValidationError("Please mark at least one option as correct.")
+
+
 class OptionInline(TabularInline):
     model = Option
+    formset = OptionInlineFormSet
     extra = 4
     tab = True
 
@@ -48,12 +69,14 @@ class ExamAdmin(ModelAdmin):
         "participant_count",
         "duration_display",
         "marking_scheme",
+        "quick_links",
     )
     list_filter = ("is_active", "created_at")
     list_filter_submit = True
     search_fields = ("title", "description")
     readonly_fields = ("created_by", "created_at")
     list_select_related = ("created_by",)
+    actions = ["clone_selected_exams", "activate_exams", "deactivate_exams"]
 
     fieldsets = (
         (
@@ -101,6 +124,98 @@ class ExamAdmin(ModelAdmin):
     @admin.display(description="Attempts", ordering="attempt_count")
     def participant_count(self, obj: Exam) -> int:
         return getattr(obj, "attempt_count", obj.participants.count())
+
+    @admin.display(description="Quick Links")
+    def quick_links(self, obj: Exam) -> str:
+        q_url = f"{reverse('admin:exam_question_changelist')}?exam__id__exact={obj.pk}"
+        p_url = f"{reverse('admin:exam_participant_changelist')}?exam__id__exact={obj.pk}"
+        csv_url = reverse("admin:export_exam_csv", args=[obj.pk])
+        return format_html(
+            '<a href="{}" style="margin-right:8px;">Questions</a>'
+            '<a href="{}" style="margin-right:8px;">Submissions</a>'
+            '<a href="{}">CSV</a>',
+            q_url,
+            p_url,
+            csv_url,
+        )
+
+    def get_urls(self) -> list[Any]:
+        urls = super().get_urls()
+        custom_urls = [
+            path(
+                "<int:exam_id>/export-csv/",
+                self.admin_site.admin_view(self.export_exam_csv_view),
+                name="export_exam_csv",
+            ),
+        ]
+        return custom_urls + urls
+
+    def export_exam_csv_view(self, request: HttpRequest, exam_id: int) -> HttpResponse:
+        exam = get_object_or_404(self.get_queryset(request), pk=exam_id)
+        response = HttpResponse(content_type="text/csv")
+        response["Content-Disposition"] = f'attachment; filename="exam_{exam.pk}_results.csv"'
+        writer = csv.writer(response)
+        writer.writerow(["Username", "Email", "Attempt", "Score", "Correct", "Wrong", "Unanswered", "Warnings", "Submitted", "Submitted At"])
+        for p in exam.participants.select_related("user").order_by("-submitted_at", "-started_at"):
+            writer.writerow([
+                _sanitize_csv_cell(p.user.username if p.user else ""),
+                _sanitize_csv_cell(p.user.email if p.user else ""),
+                p.attempt_number,
+                p.score,
+                p.total_correct,
+                p.total_wrong,
+                p.total_unanswered,
+                p.warning_count,
+                p.is_submitted,
+                p.submitted_at.isoformat() if p.submitted_at else "",
+            ])
+        return response
+
+    @admin.action(description="Clone selected exams (with questions & options)")
+    def clone_selected_exams(self, request: HttpRequest, queryset: QuerySet[Exam]) -> None:
+        cloned_count = 0
+        with transaction.atomic():
+            for exam in queryset.prefetch_related("questions__options"):
+                new_exam = Exam.objects.create(
+                    title=f"{exam.title} (Copy)",
+                    description=exam.description,
+                    duration=exam.duration,
+                    marks_per_question=exam.marks_per_question,
+                    negative_marks=exam.negative_marks,
+                    questions_to_serve=exam.questions_to_serve,
+                    max_attempts=exam.max_attempts,
+                    created_by=request.user,  # type: ignore[arg-type]
+                    is_active=False,
+                    start_time=exam.start_time,
+                    end_time=exam.end_time,
+                )
+                for q in exam.questions.all():
+                    new_q = Question.objects.create(
+                        exam=new_exam,
+                        text=q.text,
+                        explanation=q.explanation,
+                        order=q.order,
+                    )
+                    Option.objects.bulk_create([
+                        Option(question=new_q, text=opt.text, is_correct=opt.is_correct)
+                        for opt in q.options.all()
+                    ])
+                cloned_count += 1
+        self.message_user(
+            request,
+            f"Cloned {cloned_count} exam(s) as inactive drafts.",
+            messages.SUCCESS,
+        )
+
+    @admin.action(description="Activate selected exams")
+    def activate_exams(self, request: HttpRequest, queryset: QuerySet[Exam]) -> None:
+        updated = queryset.update(is_active=True)
+        self.message_user(request, f"Activated {updated} exam(s).", messages.SUCCESS)
+
+    @admin.action(description="Deactivate selected exams")
+    def deactivate_exams(self, request: HttpRequest, queryset: QuerySet[Exam]) -> None:
+        updated = queryset.update(is_active=False)
+        self.message_user(request, f"Deactivated {updated} exam(s).", messages.SUCCESS)
 
     def save_model(self, request: HttpRequest, obj: Exam, form: Any,
                    change: bool) -> None:
@@ -393,9 +508,10 @@ class ParticipantAdmin(ModelAdmin):
     list_display = (
         "user",
         "exam",
+        "attempt_number",
         "score",
         "breakdown_display",
-        "warning_count",
+        "warning_badge",
         "status_badge",
         "exam_date",
     )
@@ -406,20 +522,64 @@ class ParticipantAdmin(ModelAdmin):
     readonly_fields = (
         "user",
         "exam",
+        "attempt_number",
         "score",
         "total_correct",
         "total_wrong",
         "total_unanswered",
         "warning_count",
-        "proctoring_log",
+        "proctoring_timeline",
         "started_at",
         "submitted_at",
     )
-    actions = ["export_as_csv"]
+    exclude = ("proctoring_log",)
+    actions = ["export_as_csv", "force_submit_sessions", "regrade_submissions"]
 
     @admin.display(description="C / W / S")
     def breakdown_display(self, obj: Participant) -> str:
         return f"{obj.total_correct} / {obj.total_wrong} / {obj.total_unanswered}"
+
+    @display(
+        description="Warnings",
+        ordering="warning_count",
+        label={"0": "success", "1": "warning", "2": "warning", "3+": "danger"},
+    )
+    def warning_badge(self, obj: Participant) -> tuple[str, str]:
+        count = obj.warning_count or 0
+        if count == 0:
+            return "0", "Clean (0)"
+        if count < 3:
+            return str(count), f"{count} Warning{'s' if count > 1 else ''}"
+        return "3+", f"Flagged ({count})"
+
+    @admin.display(description="Proctoring Timeline")
+    def proctoring_timeline(self, obj: Participant) -> str:
+        entries = obj.proctoring_log or []
+        if not entries:
+            return "No proctoring warnings recorded."
+        rows = format_html_join(
+            "",
+            '<tr><td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;">#{}</td>'
+            '<td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;">{}</td>'
+            '<td style="padding:6px 10px;border-bottom:1px solid #e5e7eb;">{}</td></tr>',
+            (
+                (
+                    idx + 1,
+                    entry.get("timestamp", "—") if isinstance(entry, dict) else "—",
+                    entry.get("reason", str(entry)) if isinstance(entry, dict) else str(entry),
+                )
+                for idx, entry in enumerate(entries)
+            ),
+        )
+        return format_html(
+            '<table style="width:100%;border-collapse:collapse;font-size:13px;">'
+            '<thead><tr style="text-align:left;border-bottom:2px solid #d1d5db;">'
+            '<th style="padding:6px 10px;">#</th>'
+            '<th style="padding:6px 10px;">Timestamp</th>'
+            '<th style="padding:6px 10px;">Reason</th>'
+            "</tr></thead><tbody>{}</tbody></table>",
+            rows,
+        )
 
     @display(
         description="Status",
@@ -438,6 +598,32 @@ class ParticipantAdmin(ModelAdmin):
         if _is_admin(request.user):
             return qs
         return qs.filter(exam__created_by=request.user)
+
+    @admin.action(description="Force-submit selected in-progress sessions")
+    def force_submit_sessions(self, request: HttpRequest, queryset: QuerySet[Participant]) -> None:
+        updated = 0
+        now = timezone.now()
+        with transaction.atomic():
+            for participant in queryset.filter(is_submitted=False).select_related("exam"):
+                participant.calculate_score()
+                participant.is_submitted = True
+                participant.submitted_at = now
+                participant.save(update_fields=[
+                    "score", "total_correct", "total_wrong", "total_unanswered",
+                    "is_submitted", "submitted_at",
+                ])
+                updated += 1
+        self.message_user(request, f"Force-submitted {updated} session(s).", messages.SUCCESS)
+
+    @admin.action(description="Re-grade selected submitted attempts")
+    def regrade_submissions(self, request: HttpRequest, queryset: QuerySet[Participant]) -> None:
+        updated = 0
+        with transaction.atomic():
+            for participant in queryset.filter(is_submitted=True).select_related("exam"):
+                participant.calculate_score()
+                participant.save(update_fields=["score", "total_correct", "total_wrong", "total_unanswered"])
+                updated += 1
+        self.message_user(request, f"Re-graded {updated} submission(s).", messages.SUCCESS)
 
     @admin.action(description="Export selected participants as CSV")
     def export_as_csv(self, request: HttpRequest,
