@@ -180,8 +180,10 @@ if [ -n "$DB_HOST" ]; then
     echo "Database ready!"
 fi
 
-echo "Checking and creating migrations for 'home' and 'exam' apps..."
-"$PY_BIN" manage.py makemigrations home exam --no-input
+if [ "$ENV" != "production" ]; then
+    echo "Checking and creating migrations for 'home' and 'exam' apps..."
+    "$PY_BIN" manage.py makemigrations home exam --no-input
+fi
 
 echo "Applying database migrations..."
 "$PY_BIN" manage.py migrate --no-input

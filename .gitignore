@@ -7,7 +7,7 @@ logs/
 *.pot
 *.pyc
 __pycache__/
-migrations/
+# migrations/ (tracked in git so production receives tested migrations)
 local_settings.py
 db.sqlite3
 db.sqlite3-journal
