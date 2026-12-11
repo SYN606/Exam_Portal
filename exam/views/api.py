@@ -1,5 +1,6 @@
 import json
 import logging
+import random
 from django.core.exceptions import ValidationError
 
 from django.contrib import messages
@@ -267,3 +268,113 @@ class RecordWarningView(LoginRequiredMixin, View):
         except Exception:
             logger.exception("Unexpected error in RecordWarningView")
             return JsonResponse({"error": "Could not record warning"}, status=400)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class GetQuestionView(LoginRequiredMixin, View):
+    """AJAX endpoint for on-demand single-question delivery (anti-scraping)."""
+
+    def post(self, request: HttpRequest) -> JsonResponse:
+        try:
+            data = json.loads(request.body)
+            participant = Participant.objects.select_related("exam").get(
+                uuid=data.get("participant_id"), user=request.user
+            )
+
+            if participant.is_submitted:
+                return JsonResponse({"error": "Exam already submitted"}, status=400)
+
+            now = timezone.now()
+            exam = participant.exam
+            if not exam.is_active:
+                return JsonResponse({"error": "Exam is no longer active"}, status=400)
+            if exam.end_time and now > exam.end_time:
+                return JsonResponse({"error": "Exam window has closed"}, status=400)
+
+            elapsed = (now - participant.started_at).total_seconds()
+            if elapsed > exam.duration * 60:
+                return JsonResponse({"error": "Time expired"}, status=400)
+
+            question = Question.objects.prefetch_related("options").get(
+                id=data.get("question_id"), exam=exam
+            )
+
+            rng = random.Random(
+                f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{question.pk}"
+            )
+            options = list(question.options.all())
+            rng.shuffle(options)
+
+            return JsonResponse({
+                "id": question.pk,
+                "text": question.text,
+                "options": [{"id": opt.pk, "text": opt.text} for opt in options],
+            })
+
+        except (
+            json.JSONDecodeError,
+            Participant.DoesNotExist,
+            Question.DoesNotExist,
+            ValidationError,
+            ValueError,
+            TypeError,
+        ):
+            return JsonResponse({"error": "Invalid question request"}, status=400)
+        except Exception:
+            logger.exception("Unexpected error in GetQuestionView")
+            return JsonResponse({"error": "Could not load question"}, status=400)
+
+
+@method_decorator(csrf_protect, name="dispatch")
+class LeaveExamView(LoginRequiredMixin, View):
+    """AJAX endpoint when a student leaves mid-exam, expiring the session permanently."""
+
+    @transaction.atomic
+    def post(self, request: HttpRequest) -> JsonResponse:
+        try:
+            data = json.loads(request.body)
+            participant = (
+                Participant.objects.select_for_update()
+                .select_related("exam")
+                .get(uuid=data.get("participant_id"), user=request.user)
+            )
+
+            if participant.is_submitted:
+                return JsonResponse({
+                    "message": "already_submitted",
+                    "redirect_url": f"/exam/result/{participant.uuid}/",
+                })
+
+            now = timezone.now()
+            log = list(participant.proctoring_log or [])
+            log.append({
+                "reason": "Student chose to leave exam mid-session (session expired).",
+                "timestamp": now.isoformat(),
+            })
+
+            participant.proctoring_log = log
+            participant.is_submitted = True
+            participant.submitted_at = now
+            participant.save(update_fields=["proctoring_log", "is_submitted", "submitted_at"])
+            participant.calculate_score()
+
+            logger.warning(
+                "Student left exam mid-session: user=%s exam_id=%s participant_uuid=%s",
+                request.user.username,
+                participant.exam_id,
+                participant.uuid,
+            )
+            messages.warning(
+                request,
+                "You left the exam mid-session. Your exam session has expired and saved answers were submitted.",
+            )
+            return JsonResponse({
+                "message": "left",
+                "redirect_url": f"/exam/result/{participant.uuid}/",
+            })
+
+        except (json.JSONDecodeError, Participant.DoesNotExist, ValidationError, ValueError, TypeError):
+            return JsonResponse({"error": "Invalid leave request"}, status=400)
+        except Exception:
+            logger.exception("Unexpected error in LeaveExamView")
+            return JsonResponse({"error": "Could not expire exam session"}, status=400)

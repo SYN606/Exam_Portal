@@ -1,7 +1,9 @@
 from django.urls import path
 
 from .views import (
+    GetQuestionView,
     HomeView,
+    LeaveExamView,
     RecordWarningView,
     ResultPageView,
     SaveAnswerView,
@@ -24,4 +26,6 @@ urlpatterns = [
     path("api/save-answer/", SaveAnswerView.as_view(), name="save_answer"),
     path("api/submit/", SubmitExamView.as_view(), name="submit_exam"),
     path("api/warning/", RecordWarningView.as_view(), name="record_warning"),
+    path("api/question/", GetQuestionView.as_view(), name="get_question"),
+    path("api/leave/", LeaveExamView.as_view(), name="leave_exam"),
 ]

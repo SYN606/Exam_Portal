@@ -69,31 +69,38 @@ class StartExamView(LoginRequiredMixin, View):
                 selected_option__isnull=False).values_list(
                     "question_id", "selected_option_id"))
 
-        # Deterministically shuffle questions and options per participant
-        # so every user gets a unique order that stays stable across refreshes.
+        # Deterministically shuffle question IDs per participant so every user gets
+        # a unique order that stays stable across refreshes, without exposing the
+        # full question bank in the initial HTML (anti-scraping).
         rng = random.Random(
             f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}"
         )
         rng.shuffle(questions)
 
-        questions_data = []
-        for idx, q in enumerate(questions, start=1):
-            options = list(q.options.all())
-            rng.shuffle(options)
-            questions_data.append({
-                "id": q.pk,
-                "text": q.text,
-                "order": idx,
-                "options": [{
-                    "id": opt.pk,
-                    "text": opt.text
-                } for opt in options],
-            })
+        question_ids = [
+            {"id": q.pk, "order": idx}
+            for idx, q in enumerate(questions, start=1)
+        ]
+
+        initial_question = None
+        if questions:
+            first_q = questions[0]
+            q_rng = random.Random(
+                f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{first_q.pk}"
+            )
+            options = list(first_q.options.all())
+            q_rng.shuffle(options)
+            initial_question = {
+                "id": first_q.pk,
+                "text": first_q.text,
+                "options": [{"id": opt.pk, "text": opt.text} for opt in options],
+            }
 
         return render(
             request, "exam/exam_page.html", {
                 "exam": exam,
-                "questions_json": json.dumps(questions_data),
+                "question_ids_json": json.dumps(question_ids),
+                "initial_question_json": json.dumps(initial_question),
                 "saved_answers": json.dumps(saved_answers),
                 "participant_id": str(participant.uuid),
                 "remaining_seconds": int(remaining_seconds),

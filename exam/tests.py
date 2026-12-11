@@ -298,12 +298,12 @@ class ExamLogicAndScoringTests(TestCase):
         resp_u1_a = self.client.get(start_url)
         resp_u1_b = self.client.get(start_url)
         self.assertEqual(resp_u1_a.status_code, 200)
-        q_u1_a = json.loads(resp_u1_a.context["questions_json"])
-        q_u1_b = json.loads(resp_u1_b.context["questions_json"])
+        q_u1_a = json.loads(resp_u1_a.context["question_ids_json"])
+        q_u1_b = json.loads(resp_u1_b.context["question_ids_json"])
         self.assertEqual(q_u1_a, q_u1_b)
 
         # User 2 load
-        User.objects.create_user(
+        user2 = User.objects.create_user(
             username="exam_taker_2",
             password="ComplexPass123!@#",
             role=User.Role.STUDENT,
@@ -312,16 +312,72 @@ class ExamLogicAndScoringTests(TestCase):
         client2.login(username="exam_taker_2", password="ComplexPass123!@#")
         resp_u2 = client2.get(start_url)
         self.assertEqual(resp_u2.status_code, 200)
-        q_u2 = json.loads(resp_u2.context["questions_json"])
+        q_u2 = json.loads(resp_u2.context["question_ids_json"])
 
         # Same set of question IDs, different order between users
         self.assertEqual({q["id"] for q in q_u1_a}, {q["id"] for q in q_u2})
         self.assertNotEqual([q["id"] for q in q_u1_a], [q["id"] for q in q_u2])
 
-        # Option orders also differ across users for at least one question
-        opts_u1 = {q["id"]: [o["id"] for o in q["options"]] for q in q_u1_a}
-        opts_u2 = {q["id"]: [o["id"] for o in q["options"]] for q in q_u2}
+        # Fetch options via GetQuestionView and verify option orders differ across users
+        p1 = Participant.objects.get(user=self.user, exam=big_exam)
+        p2 = Participant.objects.get(user=user2, exam=big_exam)
+        get_q_url = reverse("exam:get_question")
+
+        opts_u1 = {}
+        opts_u2 = {}
+        for item in q_u1_a:
+            r1 = self.client.post(
+                get_q_url,
+                data=json.dumps({"participant_id": str(p1.uuid), "question_id": item["id"]}),
+                content_type="application/json",
+            )
+            r2 = client2.post(
+                get_q_url,
+                data=json.dumps({"participant_id": str(p2.uuid), "question_id": item["id"]}),
+                content_type="application/json",
+            )
+            self.assertEqual(r1.status_code, 200)
+            self.assertEqual(r2.status_code, 200)
+            opts_u1[item["id"]] = [o["id"] for o in r1.json()["options"]]
+            opts_u2[item["id"]] = [o["id"] for o in r2.json()["options"]]
+
         self.assertTrue(any(opts_u1[qid] != opts_u2[qid] for qid in opts_u1))
+
+    def test_leave_exam_expires_session_and_grades_saved_answers(self):
+        """Leaving an exam mid-session expires it permanently and grades saved answers."""
+        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid})
+        self.client.get(start_url)
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+
+        # Save one correct answer
+        self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": self.q1.pk,
+                "selected_option": self.opt1_q1.pk,
+            }),
+            content_type="application/json",
+        )
+
+        # Leave exam mid-session
+        leave_resp = self.client.post(
+            reverse("exam:leave_exam"),
+            data=json.dumps({"participant_id": str(participant.uuid)}),
+            content_type="application/json",
+        )
+        self.assertEqual(leave_resp.status_code, 200)
+        self.assertEqual(leave_resp.json()["message"], "left")
+
+        participant.refresh_from_db()
+        self.assertTrue(participant.is_submitted)
+        self.assertEqual(participant.score, 2.0)
+        self.assertTrue(any("leave exam" in entry["reason"].lower() for entry in participant.proctoring_log))
+
+        # Re-entering the exam shows already_submitted
+        reenter_resp = self.client.get(start_url)
+        self.assertEqual(reenter_resp.status_code, 200)
+        self.assertContains(reenter_resp, "Already Submitted Exam")
 
     def test_csv_import_with_explanation_order_and_sample_download(self):
         """CSV import saves explanation & order, rejects invalid correct_option, and serves sample CSV."""
