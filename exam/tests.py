@@ -367,4 +367,35 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(q.order, 5)
         self.assertTrue(q.options.get(text="4").is_correct)
 
+    def test_exam_status_pages_render_without_url_errors(self):
+        """not_started, ended, and already_submitted templates render cleanly."""
+        from datetime import timedelta
+
+        future_exam = Exam.objects.create(
+            title="Future Exam",
+            duration=30,
+            created_by=self.teacher,
+            is_active=True,
+            start_time=timezone.now() + timedelta(days=1),
+        )
+        resp_future = self.client.get(reverse("exam:start_exam", kwargs={"exam_id": future_exam.pk}))
+        self.assertEqual(resp_future.status_code, 200)
+        self.assertContains(resp_future, "Exam Not Available Yet")
+
+        ended_exam = Exam.objects.create(
+            title="Ended Exam",
+            duration=30,
+            created_by=self.teacher,
+            is_active=True,
+            end_time=timezone.now() - timedelta(days=1),
+        )
+        resp_ended = self.client.get(reverse("exam:start_exam", kwargs={"exam_id": ended_exam.pk}))
+        self.assertEqual(resp_ended.status_code, 200)
+        self.assertContains(resp_ended, "Exam Ended")
+
+        Participant.objects.create(user=self.user, exam=self.exam, is_submitted=True)
+        resp_sub = self.client.get(reverse("exam:start_exam", kwargs={"exam_id": self.exam.pk}))
+        self.assertEqual(resp_sub.status_code, 200)
+        self.assertContains(resp_sub, "Already Submitted Exam")
+
 
