@@ -504,6 +504,7 @@ function examApp() {
         timeLeft: {{ remaining_seconds }},
         timerInterval: null,
         devtoolsCheckInterval: null,
+        flushInterval: null,
         warningCount: {{ initial_warning_count|default:0 }},
         maxWarnings: 3,
         lastBlurTime: 0,
@@ -742,15 +743,17 @@ function examApp() {
             });
         },
 
+        clearTimers() {
+            if (this.timerInterval) clearInterval(this.timerInterval);
+            if (this.devtoolsCheckInterval) clearInterval(this.devtoolsCheckInterval);
+            if (this.flushInterval) clearInterval(this.flushInterval);
+        },
+
         leaveExam() {
             if (this.isSubmitting) return;
             this.isSubmitting = true;
             this.submitReason = 'Expiring exam session and saving your progress...';
-
-            clearInterval(this.timerInterval);
-            if (this.devtoolsCheckInterval) {
-                clearInterval(this.devtoolsCheckInterval);
-            }
+            this.clearTimers();
 
             fetch("{% url 'exam:leave_exam' %}", {
                 method: "POST",
@@ -778,11 +781,7 @@ function examApp() {
             if (reason) {
                 this.submitReason = reason;
             }
-
-            clearInterval(this.timerInterval);
-            if (this.devtoolsCheckInterval) {
-                clearInterval(this.devtoolsCheckInterval);
-            }
+            this.clearTimers();
 
             fetch("{% url 'exam:submit_exam' %}", {
                 method: "POST",
@@ -845,10 +844,8 @@ function examApp() {
 
                 if (data.auto_submitted) {
                     this.isSubmitting = true;
-                    clearInterval(this.timerInterval);
-                    if (this.devtoolsCheckInterval) {
-                        clearInterval(this.devtoolsCheckInterval);
-                    }
+                    this.clearTimers();
+                    this.clearLocalStorage();
                     window.location.href = data.redirect_url || "{% url 'exam:result_page' participant_uuid=participant_id %}";
                 } else {
                     this.showWarningModal = true;
@@ -985,7 +982,7 @@ function examApp() {
             this.flushPendingSaves();
             window.addEventListener("online", () => this.flushPendingSaves());
             window.addEventListener("offline", () => { this.saveStatus = 'offline'; });
-            setInterval(() => this.flushPendingSaves(), 10000);
+            this.flushInterval = setInterval(() => this.flushPendingSaves(), 10000);
         }
     };
 }

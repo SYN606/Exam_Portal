@@ -26,35 +26,86 @@
   <link rel="stylesheet" href="{% static 'css/tailwind.css' %}" />
 
   <style>
-    [x-cloak] { display: none !important; }
+    [x-cloak] {
+      display: none !important;
+    }
 
     /* Consistent dark mode surface & typography support across all portal pages */
-    html.dark body { background-color: #030712; color: #f3f4f6; }
-    html.dark .bg-white { background-color: #111827 !important; }
-    html.dark .bg-white\/80 { background-color: rgba(17, 24, 39, 0.85) !important; }
+    html.dark body {
+      background-color: #030712;
+      color: #f3f4f6;
+    }
+
+    html.dark .bg-white {
+      background-color: #111827 !important;
+    }
+
+    html.dark .bg-white\/80 {
+      background-color: rgba(17, 24, 39, 0.85) !important;
+    }
+
     html.dark .bg-gray-50,
-    html.dark .bg-gray-50\/50 { background-color: #0b1120 !important; }
-    html.dark .bg-gray-100 { background-color: #1f2937 !important; }
+    html.dark .bg-gray-50\/50 {
+      background-color: #0b1120 !important;
+    }
+
+    html.dark .bg-gray-100 {
+      background-color: #1f2937 !important;
+    }
+
     html.dark .bg-indigo-50,
     html.dark .bg-indigo-50\/60,
-    html.dark .bg-indigo-100\/60 { background-color: rgba(49, 46, 129, 0.45) !important; }
-    html.dark .text-indigo-600 { color: #818cf8 !important; }
-    html.dark .text-indigo-700 { color: #a5b4fc !important; }
+    html.dark .bg-indigo-100\/60 {
+      background-color: rgba(49, 46, 129, 0.45) !important;
+    }
+
+    html.dark .text-indigo-600 {
+      color: #818cf8 !important;
+    }
+
+    html.dark .text-indigo-700 {
+      color: #a5b4fc !important;
+    }
+
     html.dark .bg-emerald-50,
-    html.dark .bg-green-100 { background-color: rgba(6, 78, 59, 0.4) !important; }
+    html.dark .bg-green-100 {
+      background-color: rgba(6, 78, 59, 0.4) !important;
+    }
+
     html.dark .bg-rose-50,
     html.dark .bg-red-50,
-    html.dark .bg-red-100 { background-color: rgba(136, 19, 55, 0.38) !important; }
+    html.dark .bg-red-100 {
+      background-color: rgba(136, 19, 55, 0.38) !important;
+    }
+
     html.dark .bg-amber-50,
-    html.dark .bg-yellow-100 { background-color: rgba(120, 53, 15, 0.4) !important; }
-    html.dark .bg-blue-50 { background-color: rgba(30, 58, 138, 0.38) !important; }
+    html.dark .bg-yellow-100 {
+      background-color: rgba(120, 53, 15, 0.4) !important;
+    }
+
+    html.dark .bg-blue-50 {
+      background-color: rgba(30, 58, 138, 0.38) !important;
+    }
+
     html.dark .border-gray-100,
-    html.dark .border-gray-200 { border-color: #1f2937 !important; }
+    html.dark .border-gray-200 {
+      border-color: #1f2937 !important;
+    }
+
     html.dark .text-gray-900,
-    html.dark .text-gray-800 { color: #f3f4f6 !important; }
-    html.dark .text-gray-700 { color: #d1d5db !important; }
+    html.dark .text-gray-800 {
+      color: #f3f4f6 !important;
+    }
+
+    html.dark .text-gray-700 {
+      color: #d1d5db !important;
+    }
+
     html.dark .text-gray-600,
-    html.dark .text-gray-500 { color: #9ca3af !important; }
+    html.dark .text-gray-500 {
+      color: #9ca3af !important;
+    }
+
     html.dark input:not([type="radio"]):not([type="checkbox"]),
     html.dark select,
     html.dark textarea {
@@ -102,7 +153,8 @@
       <span>{{ message }}</span>
 
       <!-- Dismiss button -->
-      <button @click="show = false" class="ml-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none">
+      <button @click="show = false"
+        class="ml-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none">
         <i class="fas fa-times text-xs"></i>
       </button>
     </div>

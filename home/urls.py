@@ -9,7 +9,6 @@ from .views import (
     LogoutView,
     SecurityResetPasswordView,
     StudentDashboardView,
-    StudentExamHistoryView,
     StudentExamDetailView,
 )
 
@@ -30,15 +29,9 @@ urlpatterns = [
     ),
     # Student Dashboard & Exam Tracking Routes
     path("dashboard/", StudentDashboardView.as_view(), name="student-dashboard"),
-    path("my-history/", StudentExamHistoryView.as_view(), name="exam-history"),
     path(
         "dashboard/<uuid:participant_uuid>/",
         StudentExamDetailView.as_view(),
         name="exam-detail",
-    ),
-    path(
-        "my-history/<uuid:participant_uuid>/",
-        StudentExamDetailView.as_view(),
-        name="exam-detail-legacy",
     ),
 ]

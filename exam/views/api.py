@@ -15,6 +15,22 @@ from django.views.decorators.csrf import csrf_protect
 from ..models import Option, Participant, ParticipantAnswer, Question
 
 logger = logging.getLogger(__name__)
+MAX_PROCTORING_WARNINGS = 3
+
+
+def _validate_active_session(participant: Participant, now) -> tuple[str | None, bool]:
+    """Return (error_message, time_expired) for an active exam session."""
+    if participant.is_submitted:
+        return "Exam already submitted", False
+    exam = participant.exam
+    if not exam.is_active:
+        return "Exam is no longer active", False
+    if exam.end_time and now > exam.end_time:
+        return "Time expired", True
+    elapsed = (now - participant.started_at).total_seconds()
+    if elapsed > exam.duration * 60:
+        return "Time expired", True
+    return None, False
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -27,23 +43,12 @@ class SaveAnswerView(LoginRequiredMixin, View):
             participant = Participant.objects.select_related("exam").get(
                 uuid=data.get("participant_id"), user=request.user)
 
-            if participant.is_submitted:
-                return JsonResponse({"error": "Exam already submitted"},
-                                    status=400)
-
             now = timezone.now()
+            err, _ = _validate_active_session(participant, now)
+            if err:
+                return JsonResponse({"error": err}, status=400)
+
             exam = participant.exam
-            if not exam.is_active:
-                return JsonResponse({"error": "Exam is no longer active"},
-                                    status=400)
-
-            if exam.end_time and now > exam.end_time:
-                return JsonResponse({"error": "Exam window has closed"},
-                                    status=400)
-
-            elapsed = (now - participant.started_at).total_seconds()
-            if elapsed > exam.duration * 60:
-                return JsonResponse({"error": "Time expired"}, status=400)
 
             question = Question.objects.get(id=data.get("question_id"),
                                             exam=exam)
@@ -98,23 +103,23 @@ class SubmitExamView(LoginRequiredMixin, View):
                 return JsonResponse({"error": "Already submitted"}, status=400)
 
             now = timezone.now()
-            elapsed = (now - participant.started_at).total_seconds()
-            exam_closed = participant.exam.end_time and now > participant.exam.end_time
+            err, is_expired = _validate_active_session(participant, now)
+            if err:
+                if is_expired:
+                    participant.is_submitted = True
+                    participant.submitted_at = now
+                    participant.save(
+                        update_fields=["is_submitted", "submitted_at"])
+                    participant.calculate_score()
 
-            if elapsed > participant.exam.duration * 60 or exam_closed:
-                participant.is_submitted = True
-                participant.submitted_at = now
-                participant.save(
-                    update_fields=["is_submitted", "submitted_at"])
-                participant.calculate_score()
-
-                return JsonResponse(
-                    {
-                        "error": "Time expired",
-                        "redirect_url": f"/exam/result/{participant.uuid}/",
-                    },
-                    status=400,
-                )
+                    return JsonResponse(
+                        {
+                            "error": "Time expired",
+                            "redirect_url": f"/exam/result/{participant.uuid}/",
+                        },
+                        status=400,
+                    )
+                return JsonResponse({"error": err}, status=400)
 
             answers = data.get("answers", {})
             answer_qs = list(
@@ -144,9 +149,10 @@ class SubmitExamView(LoginRequiredMixin, View):
             to_update = []
             for ans in answer_qs:
                 selected_option_id = answers.get(str(ans.question_id))
-                if not selected_option_id:
+                if selected_option_id in (None, ""):
                     if ans.selected_option_id is not None:
-                        attempted += 1
+                        ans.selected_option = None
+                        to_update.append(ans)
                     continue
 
                 try:
@@ -205,9 +211,6 @@ class SubmitExamView(LoginRequiredMixin, View):
         except Exception:
             logger.exception("Unexpected error in SubmitExamView")
             return JsonResponse({"error": "Submission failed. Please try again."}, status=400)
-
-
-MAX_PROCTORING_WARNINGS = 3
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -289,19 +292,12 @@ class GetQuestionView(LoginRequiredMixin, View):
                 uuid=data.get("participant_id"), user=request.user
             )
 
-            if participant.is_submitted:
-                return JsonResponse({"error": "Exam already submitted"}, status=400)
-
             now = timezone.now()
-            exam = participant.exam
-            if not exam.is_active:
-                return JsonResponse({"error": "Exam is no longer active"}, status=400)
-            if exam.end_time and now > exam.end_time:
-                return JsonResponse({"error": "Exam window has closed"}, status=400)
+            err, _ = _validate_active_session(participant, now)
+            if err:
+                return JsonResponse({"error": err}, status=400)
 
-            elapsed = (now - participant.started_at).total_seconds()
-            if elapsed > exam.duration * 60:
-                return JsonResponse({"error": "Time expired"}, status=400)
+            exam = participant.exam
 
             question = Question.objects.prefetch_related("options").get(
                 id=data.get("question_id"), exam=exam

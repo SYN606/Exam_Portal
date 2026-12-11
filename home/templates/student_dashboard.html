@@ -169,7 +169,7 @@
                         <div class="text-right">
                             <span class="text-[10px] uppercase font-bold text-gray-400 block tracking-wider">Score</span>
                             <span class="text-xl font-extrabold text-indigo-600">{{ item.score }}</span>
-                            <span class="text-xs text-gray-400">/ {{ item.exam.total_marks }}</span>
+                            <span class="text-xs text-gray-400">/ {{ item.attempt_total_marks }}</span>
                         </div>
 
                         <a href="{% url 'home:exam-detail' item.uuid %}"

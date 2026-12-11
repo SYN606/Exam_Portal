@@ -4,11 +4,11 @@
 {% block breadcrumbs %}{% endblock %}
 
 {% block title %}
-    {% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}
+{% if subtitle %}{{ subtitle }} | {% endif %}{{ title }} | {{ site_title|default:_('Django site admin') }}
 {% endblock %}
 
 {% block branding %}
-    {% include "unfold/helpers/site_branding.html" %}
+{% include "unfold/helpers/site_branding.html" %}
 {% endblock %}
 
 {% block content %}
@@ -16,39 +16,41 @@
     <!-- KPI CARDS -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {% for kpi in kpis %}
-            <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-5 shadow-xs flex items-start justify-between gap-3">
-                <div>
-                    <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">
-                        {{ kpi.title }}
-                    </p>
-                    <p class="mt-2 text-2xl font-bold text-base-900 dark:text-base-100">
-                        {{ kpi.value }}
-                    </p>
-                    <p class="mt-1 text-xs text-base-500 dark:text-base-400">
-                        {{ kpi.subtitle }}
-                    </p>
-                </div>
-                <div class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400">
-                    <span class="material-symbols-outlined text-xl">{{ kpi.icon }}</span>
-                </div>
+        <div
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-5 shadow-xs flex items-start justify-between gap-3">
+            <div>
+                <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">
+                    {{ kpi.title }}
+                </p>
+                <p class="mt-2 text-2xl font-bold text-base-900 dark:text-base-100">
+                    {{ kpi.value }}
+                </p>
+                <p class="mt-1 text-xs text-base-500 dark:text-base-400">
+                    {{ kpi.subtitle }}
+                </p>
             </div>
+            <div
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400">
+                <span class="material-symbols-outlined text-xl">{{ kpi.icon }}</span>
+            </div>
+        </div>
         {% endfor %}
     </div>
 
     <!-- QUICK ACTIONS -->
     <div class="flex flex-wrap items-center gap-3">
         <a href="{% url 'admin:exam_exam_add' %}"
-           class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition">
+            class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition">
             <span class="material-symbols-outlined text-base">add</span>
             Create New Exam
         </a>
         <a href="{% url 'admin:import_questions_csv' %}"
-           class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+            class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
             <span class="material-symbols-outlined text-base">upload_file</span>
             Import Questions CSV
         </a>
         <a href="{% url 'admin:exam_participant_changelist' %}"
-           class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+            class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
             <span class="material-symbols-outlined text-base">assignment_ind</span>
             View All Submissions
         </a>
@@ -57,13 +59,15 @@
     <!-- TWO-COLUMN OVERVIEW -->
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <!-- EXAM OVERVIEW -->
-        <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+        <div
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
             <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex items-center justify-between">
                 <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
                     <span class="material-symbols-outlined text-lg text-primary-600">school</span>
                     Exam Overview
                 </h2>
-                <a href="{% url 'admin:exam_exam_changelist' %}" class="text-xs font-medium text-primary-600 hover:underline">
+                <a href="{% url 'admin:exam_exam_changelist' %}"
+                    class="text-xs font-medium text-primary-600 hover:underline">
                     View all
                 </a>
             </div>
@@ -79,24 +83,25 @@
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for exam in exam_overview %}
-                            <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
-                                <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                    <a href="{% url 'admin:exam_exam_change' exam.pk %}" class="hover:text-primary-600">
-                                        {{ exam.title }}
-                                    </a>
-                                </td>
-                                <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.question_count }}</td>
-                                <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.attempt_count }}</td>
-                                <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                    {% if exam.avg_score is not None %}{{ exam.avg_score|floatformat:2 }}{% else %}--{% endif %}
-                                </td>
-                            </tr>
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                            <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                                <a href="{% url 'admin:exam_exam_change' exam.pk %}" class="hover:text-primary-600">
+                                    {{ exam.title }}
+                                </a>
+                            </td>
+                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.question_count }}</td>
+                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.attempt_count }}</td>
+                            <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                                {% if exam.avg_score is not None %}{{ exam.avg_score|floatformat:2 }}{% else %}--{%
+                                endif %}
+                            </td>
+                        </tr>
                         {% empty %}
-                            <tr>
-                                <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
-                                    No exams created yet.
-                                </td>
-                            </tr>
+                        <tr>
+                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                                No exams created yet.
+                            </td>
+                        </tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -104,13 +109,15 @@
         </div>
 
         <!-- RECENT SUBMISSIONS -->
-        <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+        <div
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
             <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex items-center justify-between">
                 <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
                     <span class="material-symbols-outlined text-lg text-primary-600">history</span>
                     Recent Submissions
                 </h2>
-                <a href="{% url 'admin:exam_participant_changelist' %}" class="text-xs font-medium text-primary-600 hover:underline">
+                <a href="{% url 'admin:exam_participant_changelist' %}"
+                    class="text-xs font-medium text-primary-600 hover:underline">
                     View all
                 </a>
             </div>
@@ -126,26 +133,26 @@
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for sub in recent_submissions %}
-                            <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
-                                <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                    {{ sub.user.username }}
-                                </td>
-                                <td class="px-5 py-3 text-base-600 dark:text-base-300">
-                                    {{ sub.exam.title }}
-                                </td>
-                                <td class="px-5 py-3 font-semibold text-primary-600 dark:text-primary-400">
-                                    {{ sub.score }}
-                                </td>
-                                <td class="px-5 py-3 text-xs text-base-500 dark:text-base-400">
-                                    {{ sub.submitted_at|date:"M d, H:i" }}
-                                </td>
-                            </tr>
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                            <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                                {{ sub.user.username }}
+                            </td>
+                            <td class="px-5 py-3 text-base-600 dark:text-base-300">
+                                {{ sub.exam.title }}
+                            </td>
+                            <td class="px-5 py-3 font-semibold text-primary-600 dark:text-primary-400">
+                                {{ sub.score }}
+                            </td>
+                            <td class="px-5 py-3 text-xs text-base-500 dark:text-base-400">
+                                {{ sub.submitted_at|date:"M d, H:i" }}
+                            </td>
+                        </tr>
                         {% empty %}
-                            <tr>
-                                <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
-                                    No exam submissions yet.
-                                </td>
-                            </tr>
+                        <tr>
+                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                                No exam submissions yet.
+                            </td>
+                        </tr>
                         {% endfor %}
                     </tbody>
                 </table>

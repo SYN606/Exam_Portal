@@ -26,6 +26,10 @@ def _sanitize_csv_cell(value: Any) -> str:
     return text
 
 
+def _is_admin(user: Any) -> bool:
+    return bool(user.is_superuser or getattr(user, "role", "") == "ADMIN")
+
+
 # INLINE OPTION ADMIN
 class OptionInline(TabularInline):
     model = Option
@@ -109,8 +113,7 @@ class ExamAdmin(ModelAdmin):
             question_count=Count("questions", distinct=True),
             attempt_count=Count("participants", distinct=True),
         )
-        if request.user.is_superuser or getattr(request.user, "role",
-                                                "") == "ADMIN":
+        if _is_admin(request.user):
             return qs
         return qs.filter(created_by=request.user)
 
@@ -138,16 +141,13 @@ class QuestionAdmin(ModelAdmin):
         qs = super().get_queryset(request).annotate(
             opt_count=Count("options", distinct=True)
         )
-        if request.user.is_superuser or getattr(request.user, "role",
-                                                "") == "ADMIN":
+        if _is_admin(request.user):
             return qs
         return qs.filter(exam__created_by=request.user)
 
     def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
                                  **kwargs: Any) -> Any:
-        if db_field.name == "exam" and not (request.user.is_superuser
-                                            or getattr(request.user, "role",
-                                                       "") == "ADMIN"):
+        if db_field.name == "exam" and not _is_admin(request.user):
             kwargs["queryset"] = Exam.objects.filter(created_by=request.user)
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
@@ -226,9 +226,7 @@ class QuestionAdmin(ModelAdmin):
                 return redirect(request.path)
 
             exam = Exam.objects.filter(id=exam_id).first()
-            is_admin = (request.user.is_superuser
-                        or getattr(request.user, "role", "") == "ADMIN")
-            if not exam or (not is_admin and exam.created_by != request.user):
+            if not exam or (not _is_admin(request.user) and exam.created_by != request.user):
                 messages.error(request,
                                "Permission denied or exam does not exist.")
                 return redirect(request.path)
@@ -375,8 +373,7 @@ class QuestionAdmin(ModelAdmin):
                     "An unexpected error occurred during import. Please check the file and try again.")
                 return redirect(request.path)
 
-        if request.user.is_superuser or getattr(request.user, "role",
-                                                "") == "ADMIN":
+        if _is_admin(request.user):
             exams = Exam.objects.all()
         else:
             exams = Exam.objects.filter(created_by=request.user)
@@ -438,8 +435,7 @@ class ParticipantAdmin(ModelAdmin):
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Participant]:
         qs = super().get_queryset(request)
-        if request.user.is_superuser or getattr(request.user, "role",
-                                                "") == "ADMIN":
+        if _is_admin(request.user):
             return qs
         return qs.filter(exam__created_by=request.user)
 

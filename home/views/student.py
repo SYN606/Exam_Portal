@@ -69,10 +69,6 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         return context
 
 
-# Backward-compatible alias
-StudentExamHistoryView = StudentDashboardView
-
-
 class StudentExamDetailView(LoginRequiredMixin, DetailView):
     """Shows right and wrong answer breakdown, explanations, and question filtering."""
 

@@ -125,6 +125,13 @@ class Participant(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.exam.title}"
 
+    @property
+    def attempt_total_marks(self) -> float:
+        q_count = self.exam.total_questions
+        if self.exam.questions_to_serve and self.exam.questions_to_serve < q_count:
+            q_count = self.exam.questions_to_serve
+        return round(q_count * self.exam.marks_per_question, 2)
+
     def calculate_score(self, prefetched_answers=None, total_questions=None):
         """Calculates score, correct, wrong, and unattempted metrics upon submission."""
         correct = 0
