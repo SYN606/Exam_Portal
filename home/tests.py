@@ -206,9 +206,14 @@ class AuthSecurityTests(TestCase):
             self.assertTrue(admin.check_password("ComplexPass123!@#"))
 
     def test_custom_404_and_500_views(self):
-        """Custom 404 and 500 error handlers render non-empty responses with proper status codes."""
+        """Custom 400, 404, and 500 error handlers render non-empty responses with proper status codes."""
         from django.test import RequestFactory
-        from home.views import custom_404_view, custom_500_view
+        from home.views import custom_400_view, custom_500_view
+
+        req_400 = RequestFactory().get("/trigger-400/")
+        resp_400 = custom_400_view(req_400)
+        self.assertEqual(resp_400.status_code, 400)
+        self.assertIn(b"Bad Request", resp_400.content)
 
         resp_404 = self.client.get("/this-page-does-not-exist-404/")
         self.assertEqual(resp_404.status_code, 404)
@@ -218,6 +223,35 @@ class AuthSecurityTests(TestCase):
         resp_500 = custom_500_view(req)
         self.assertEqual(resp_500.status_code, 500)
         self.assertIn(b"Something Went Wrong", resp_500.content)
+
+    def test_contact_form_submission_and_validation(self):
+        """Contact page saves valid ContactMessage and rejects invalid input."""
+        from home.models import ContactMessage
+
+        contact_url = reverse("home:contact-us")
+
+        # Invalid short message
+        resp_bad = self.client.post(contact_url, {
+            "name": "Jane Doe",
+            "email": "jane@example.com",
+            "category": ContactMessage.Category.SUPPORT,
+            "message": "Hi",
+        })
+        self.assertEqual(resp_bad.status_code, 200)
+        self.assertEqual(ContactMessage.objects.count(), 0)
+
+        # Valid submission
+        resp_ok = self.client.post(contact_url, {
+            "name": "Jane Doe",
+            "email": "jane@example.com",
+            "category": ContactMessage.Category.SUPPORT,
+            "message": "Need help with exam timer sync.",
+        })
+        self.assertRedirects(resp_ok, contact_url)
+        msg = ContactMessage.objects.get()
+        self.assertEqual(msg.name, "Jane Doe")
+        self.assertEqual(msg.category, ContactMessage.Category.SUPPORT)
+        self.assertEqual(msg.status, ContactMessage.Status.NEW)
 
 
 class StudentDashboardTests(TestCase):

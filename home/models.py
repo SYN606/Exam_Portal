@@ -68,3 +68,45 @@ class User(AbstractUser):
             self.is_staff = False
 
         super().save(*args, **kwargs)
+
+
+class ContactMessage(models.Model):
+    class Category(models.TextChoices):
+        GENERAL = "general", "General Inquiry"
+        SUPPORT = "support", "Technical Support"
+        EXAM = "exam", "Exam Related Issue"
+        FEEDBACK = "feedback", "Feedback & Suggestions"
+
+    class Status(models.TextChoices):
+        NEW = "NEW", "New"
+        IN_PROGRESS = "IN_PROGRESS", "In Progress"
+        RESOLVED = "RESOLVED", "Resolved"
+
+    user = models.ForeignKey(
+        User,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="contact_messages",
+    )
+    name = models.CharField(max_length=150)
+    email = models.EmailField()
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.GENERAL,
+    )
+    message = models.TextField()
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.NEW,
+    )
+    admin_notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self):
+        return f"{self.name} ({self.get_category_display()}) - {self.status}"

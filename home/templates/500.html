@@ -4,75 +4,23 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>500 — Server Error | Exam Portal</title>
-  <style>
-    body {
-      margin: 0;
-      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background-color: #f3f4f6;
-      color: #111827;
-      min-height: 100vh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 1rem;
-    }
-    .card {
-      max-width: 28rem;
-      width: 100%;
-      background: #ffffff;
-      border-radius: 1.5rem;
-      padding: 2rem;
-      text-align: center;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
-      border: 1px solid #e5e7eb;
-    }
-    .badge {
-      width: 5rem;
-      height: 5rem;
-      margin: 0 auto 1.25rem;
-      border-radius: 1rem;
-      background: #fef2f2;
-      color: #dc2626;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 1.875rem;
-      font-weight: 800;
-    }
-    h1 {
-      margin: 0 0 0.5rem;
-      font-size: 1.5rem;
-      font-weight: 700;
-    }
-    p {
-      margin: 0 0 1.5rem;
-      font-size: 0.875rem;
-      color: #6b7280;
-      line-height: 1.5;
-    }
-    .btn {
-      display: inline-block;
-      padding: 0.65rem 1.25rem;
-      border-radius: 0.75rem;
-      background: #4f46e5;
-      color: #ffffff;
-      text-decoration: none;
-      font-size: 0.875rem;
-      font-weight: 600;
-    }
-    .btn:hover {
-      background: #4338ca;
-    }
-  </style>
+  <script src="https://cdn.tailwindcss.com"></script>
 </head>
-<body>
-  <div class="card">
-    <div class="badge">500</div>
-    <h1>Something Went Wrong</h1>
-    <p>
-      An unexpected server error occurred. Please try again in a moment or return to the home page.
-    </p>
-    <a href="/" class="btn">Return to Home</a>
+<body class="bg-gray-100 text-gray-900 min-h-screen flex items-center justify-center p-4">
+  <div class="max-w-md w-full bg-white rounded-3xl shadow-lg border border-gray-100 p-8 text-center space-y-5">
+    <div class="w-20 h-20 mx-auto rounded-2xl bg-red-50 text-red-600 flex items-center justify-center text-3xl font-extrabold">
+      500
+    </div>
+    <div class="space-y-2">
+      <h1 class="text-2xl font-bold text-gray-900">Something Went Wrong</h1>
+      <p class="text-sm text-gray-500 leading-relaxed">
+        An unexpected server error occurred. Please try again in a moment or return to the home page.
+      </p>
+    </div>
+    <a href="/"
+       class="inline-block w-full sm:w-auto px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold hover:bg-indigo-700 transition">
+      Return to Home
+    </a>
   </div>
 </body>
 </html>

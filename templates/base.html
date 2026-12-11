@@ -10,8 +10,50 @@
     {% endblock %}
   </title>
 
+  <!-- Prevent flash of wrong theme before paint -->
+  <script>
+    (function () {
+      const saved = localStorage.getItem('theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (saved === 'dark' || (!saved && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      }
+    })();
+  </script>
+
   <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+
+  <style>
+    [x-cloak] { display: none !important; }
+
+    /* Consistent dark mode surface & typography support across all portal pages */
+    html.dark body { background-color: #030712; color: #f3f4f6; }
+    html.dark .bg-white { background-color: #111827 !important; }
+    html.dark .bg-white\/80 { background-color: rgba(17, 24, 39, 0.85) !important; }
+    html.dark .bg-gray-50,
+    html.dark .bg-gray-50\/50 { background-color: #0b1120 !important; }
+    html.dark .bg-gray-100 { background-color: #1f2937 !important; }
+    html.dark .border-gray-100,
+    html.dark .border-gray-200 { border-color: #1f2937 !important; }
+    html.dark .text-gray-900,
+    html.dark .text-gray-800 { color: #f3f4f6 !important; }
+    html.dark .text-gray-700 { color: #d1d5db !important; }
+    html.dark .text-gray-600,
+    html.dark .text-gray-500 { color: #9ca3af !important; }
+    html.dark input:not([type="radio"]):not([type="checkbox"]),
+    html.dark select,
+    html.dark textarea {
+      background-color: #1f2937 !important;
+      color: #f3f4f6 !important;
+      border-color: #374151 !important;
+    }
+  </style>
 
   <!-- Font Awesome CDN -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css"
@@ -21,11 +63,15 @@
   <!-- Alpine.js CDN -->
   <script defer src="https://unpkg.com/alpinejs@3.13.5/dist/cdn.min.js"></script>
 
+  <!-- HTMX CDN -->
+  <script defer src="https://unpkg.com/htmx.org@2.0.4/dist/htmx.min.js"></script>
+
   {% block extra_head %}
   {% endblock %}
 </head>
 
-<body class="bg-gray-100 text-gray-900 flex flex-col min-h-screen">
+<body hx-boost="true" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'
+  class="bg-gray-100 dark:bg-gray-950 text-gray-900 dark:text-gray-100 flex flex-col min-h-screen overflow-x-hidden transition-colors duration-200">
 
   {% if not hide_navbar %}
   {% block navbar %}
@@ -35,21 +81,21 @@
 
   <!-- SECURE GLOBAL MESSAGES -->
   {% if messages %}
-  <div class="fixed top-20 right-5 z-50 space-y-2 max-w-sm w-full pointer-events-none">
+  <div class="fixed top-20 right-5 z-50 space-y-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
     {% for message in messages %}
-    <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show"
+    <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-cloak
       x-transition.opacity.duration.500ms class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center justify-between transition-all
-            {% if message.tags == 'error' %} bg-red-50 border-red-200 text-red-700
-            {% elif message.tags == 'success' %} bg-green-50 border-green-200 text-green-700
-            {% elif message.tags == 'warning' %} bg-yellow-50 border-yellow-200 text-yellow-700
-            {% else %} bg-blue-50 border-blue-200 text-blue-700
+            {% if message.tags == 'error' %} bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-700 dark:text-red-200
+            {% elif message.tags == 'success' %} bg-green-50 dark:bg-green-950/90 border-green-200 dark:border-green-800 text-green-700 dark:text-green-200
+            {% elif message.tags == 'warning' %} bg-yellow-50 dark:bg-yellow-950/90 border-yellow-200 dark:border-yellow-800 text-yellow-700 dark:text-yellow-200
+            {% else %} bg-blue-50 dark:bg-blue-950/90 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-200
             {% endif %}">
 
       <!-- Removed |safe to prevent XSS attacks -->
       <span>{{ message }}</span>
 
       <!-- Dismiss button -->
-      <button @click="show = false" class="ml-3 text-gray-400 hover:text-gray-600 focus:outline-none">
+      <button @click="show = false" class="ml-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none">
         <i class="fas fa-times text-xs"></i>
       </button>
     </div>
@@ -58,7 +104,7 @@
   {% endif %}
 
   <!-- Main Content -->
-  <main class="container mx-auto flex-grow px-4 sm:px-6 lg:px-8">
+  <main class="w-full max-w-7xl mx-auto flex-grow px-3 sm:px-6 lg:px-8">
     {% block content %}
     {% endblock %}
   </main>
@@ -67,6 +113,14 @@
   {% block footer %}
   {% include 'Footer.html' %}
   {% endblock %}
+
+  <script>
+    function togglePortalTheme() {
+      const isDark = document.documentElement.classList.toggle('dark');
+      localStorage.setItem('theme', isDark ? 'dark' : 'light');
+      window.dispatchEvent(new CustomEvent('portal-theme-changed', { detail: { isDark } }));
+    }
+  </script>
 
   {% block extra_scripts %}
   {% endblock %}

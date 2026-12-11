@@ -9,7 +9,8 @@
 {% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-gray-100 px-4 py-6 select-none"
+<div class="min-h-screen bg-gray-100 px-3 sm:px-4 py-4 sm:py-6 pb-24 lg:pb-6 select-none"
+     hx-boost="false"
      x-data="examApp()"
      x-init="init()"
      @keydown.window="handleKeydown($event)">
@@ -187,6 +188,64 @@
         </div>
 
     </div>
+
+    <!-- MOBILE PALETTE DRAWER -->
+    <div x-show="showMobilePalette" x-cloak
+         class="lg:hidden fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
+         @click.self="showMobilePalette = false">
+        <div class="w-full bg-white rounded-t-3xl p-5 space-y-4 max-h-[80vh] overflow-y-auto shadow-2xl">
+            <div class="flex items-center justify-between border-b border-gray-100 pb-3">
+                <div>
+                    <h3 class="font-bold text-gray-900 text-base">Question Palette</h3>
+                    <p class="text-xs text-gray-500" x-text="Object.keys(userAnswers).length + ' / ' + questions.length + ' Answered'"></p>
+                </div>
+                <button @click="showMobilePalette = false"
+                    class="h-9 w-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-5 gap-2">
+                <template x-for="(q, idx) in questions" :key="'mob_' + q.id">
+                    <button @click="goToQuestion(idx); showMobilePalette = false"
+                        :class="getPaletteClass(idx)"
+                        class="h-10 rounded-xl transition font-semibold text-sm flex items-center justify-center"
+                        x-text="idx + 1">
+                    </button>
+                </template>
+            </div>
+
+            <button @click="showMobilePalette = false; if (confirm('Are you sure you want to submit your exam?')) submitExam('Completed exam normally.')"
+                class="w-full bg-red-600 text-white font-bold py-3 rounded-2xl hover:bg-red-700 transition shadow-md flex items-center justify-center gap-2">
+                <i class="fas fa-paper-plane text-xs"></i>
+                Final Submit Exam
+            </button>
+        </div>
+    </div>
+
+    <!-- MOBILE STICKY BOTTOM NAVIGATION BAR -->
+    <div class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-gray-200 px-3 py-2.5 shadow-lg">
+        <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
+            <button @click="if (currentIndex > 0) currentIndex--"
+                :disabled="currentIndex === 0"
+                :class="currentIndex === 0 ? 'opacity-40 cursor-not-allowed' : ''"
+                class="px-3.5 py-2.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-xl flex items-center gap-1.5">
+                <i class="fas fa-chevron-left"></i> Prev
+            </button>
+
+            <button @click="showMobilePalette = true"
+                class="px-3.5 py-2.5 text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded-xl flex items-center gap-1.5">
+                <i class="fas fa-th"></i>
+                <span x-text="(currentIndex + 1) + '/' + questions.length"></span>
+            </button>
+
+            <button @click="saveAndNext()"
+                class="px-4 py-2.5 bg-emerald-600 text-white font-semibold text-xs rounded-xl flex items-center gap-1.5 shadow-xs">
+                <span>Next</span>
+                <i class="fas fa-arrow-right"></i>
+            </button>
+        </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -207,6 +266,7 @@ function examApp() {
         maxWarnings: 3,
         lastBlurTime: 0,
         showWarningModal: false,
+        showMobilePalette: false,
         isSubmitting: false,
         submitReason: 'Evaluating answers and finalizing your submission.',
 

@@ -112,6 +112,12 @@ UNFOLD = {
                         "link": reverse_lazy("admin:auth_group_changelist"),
                         "permission": lambda request: request.user.has_perm("auth.view_group"),
                     },
+                    {
+                        "title": _("Contact Messages"),
+                        "icon": "mail",
+                        "link": reverse_lazy("admin:home_contactmessage_changelist"),
+                        "permission": lambda request: request.user.has_perm("home.view_contactmessage"),
+                    },
                 ],
             },
         ],

@@ -9,6 +9,7 @@ urlpatterns = [
     path("exam/", include("exam.urls")), 
 ]
 
+handler400 = "home.views.custom_400_view"
 handler404 = "home.views.custom_404_view"
 handler500 = "home.views.custom_500_view"
 

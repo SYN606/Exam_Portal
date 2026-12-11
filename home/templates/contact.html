@@ -41,7 +41,7 @@
                             <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
                                 Full Name <span class="text-rose-500">*</span>
                             </label>
-                            <input type="text" name="name"
+                            <input type="text" name="name" value="{{ form_data.name|default:'' }}"
                                 class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
                                 placeholder="John Doe" required>
                         </div>
@@ -51,7 +51,7 @@
                             <label class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-2">
                                 Email Address <span class="text-rose-500">*</span>
                             </label>
-                            <input type="email" name="email"
+                            <input type="email" name="email" value="{{ form_data.email|default:'' }}"
                                 class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition"
                                 placeholder="john@example.com" required>
                         </div>
@@ -64,10 +64,9 @@
                         </label>
                         <select name="category"
                             class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition">
-                            <option value="general">General Inquiry</option>
-                            <option value="support">Technical Support</option>
-                            <option value="exam">Exam Related Issue</option>
-                            <option value="feedback">Feedback & Suggestions</option>
+                            {% for value, label in categories %}
+                            <option value="{{ value }}" {% if form_data.category == value %}selected{% endif %}>{{ label }}</option>
+                            {% endfor %}
                         </select>
                     </div>
 
@@ -78,7 +77,7 @@
                         </label>
                         <textarea name="message" rows="4"
                             class="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-xl text-gray-800 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 transition resize-none"
-                            placeholder="How can we help you today?" required></textarea>
+                            placeholder="How can we help you today?" required>{{ form_data.message|default:'' }}</textarea>
                     </div>
 
                     <!-- Submit Button -->

@@ -29,7 +29,7 @@
         </div>
 
         <!-- KPI SUMMARY METRICS -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5">
             <!-- Total Exams -->
             <div class="bg-white rounded-2xl p-5 border border-gray-100 shadow-sm hover:shadow-md transition">
                 <div class="flex items-center justify-between">
@@ -94,7 +94,7 @@
                 <h2 class="text-base font-bold text-gray-800 flex items-center gap-2">
                     <i class="fas fa-chart-pie text-indigo-500"></i> Overall Answer Distribution
                 </h2>
-                <div class="flex items-center gap-4 text-xs font-semibold">
+                <div class="flex flex-wrap items-center gap-3 sm:gap-4 text-xs font-semibold">
                     <span class="inline-flex items-center gap-1.5 text-emerald-700">
                         <span class="w-2.5 h-2.5 rounded-full bg-emerald-500"></span> Correct: {{ total_correct }}
                     </span>
@@ -152,7 +152,7 @@
                     </div>
 
                     <!-- Middle: Stats Badges -->
-                    <div class="flex items-center gap-3 text-xs font-semibold">
+                    <div class="flex flex-wrap items-center gap-2 sm:gap-3 text-xs font-semibold">
                         <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-100">
                             <i class="fas fa-check text-emerald-500"></i> {{ item.total_correct }} Correct
                         </span>

@@ -7,7 +7,7 @@ from unfold.admin import ModelAdmin
 from unfold.decorators import display
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
-from .models import User
+from .models import ContactMessage, User
 
 admin.site.unregister(Group)
 
@@ -67,3 +67,34 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
                              'classes': ('wide', ),
                              'fields': ('role', 'security_question'),
                          })]
+
+
+@admin.register(ContactMessage)
+class ContactMessageAdmin(ModelAdmin):
+    list_display = ("name", "email", "category", "status_badge", "created_at")
+    list_filter = ("status", "category", "created_at")
+    list_filter_submit = True
+    search_fields = ("name", "email", "message")
+    list_select_related = ("user",)
+    readonly_fields = ("user", "name", "email", "category", "message", "created_at")
+    actions = ["mark_in_progress", "mark_resolved"]
+
+    @display(
+        description=_("Status"),
+        ordering="status",
+        label={
+            ContactMessage.Status.NEW: "danger",
+            ContactMessage.Status.IN_PROGRESS: "warning",
+            ContactMessage.Status.RESOLVED: "success",
+        },
+    )
+    def status_badge(self, obj: ContactMessage) -> str:
+        return obj.status
+
+    @admin.action(description="Mark selected messages as In Progress")
+    def mark_in_progress(self, request, queryset):
+        queryset.update(status=ContactMessage.Status.IN_PROGRESS)
+
+    @admin.action(description="Mark selected messages as Resolved")
+    def mark_resolved(self, request, queryset):
+        queryset.update(status=ContactMessage.Status.RESOLVED)

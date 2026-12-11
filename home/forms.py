@@ -2,6 +2,8 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 
+from home.models import ContactMessage
+
 User = get_user_model()
 
 
@@ -163,3 +165,21 @@ class ResetPasswordStep2Form(forms.Form):
                     self.add_error("new_password", error)
 
         return cleaned_data
+
+
+class ContactForm(forms.ModelForm):
+    class Meta:
+        model = ContactMessage
+        fields = ["name", "email", "category", "message"]
+
+    def clean_name(self):
+        name = self.cleaned_data.get("name", "").strip()
+        if not name:
+            raise forms.ValidationError("Please enter your full name.")
+        return name
+
+    def clean_message(self):
+        message = self.cleaned_data.get("message", "").strip()
+        if len(message) < 5:
+            raise forms.ValidationError("Message must be at least 5 characters.")
+        return message
