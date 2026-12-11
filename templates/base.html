@@ -40,7 +40,10 @@
     html.dark .bg-gray-50\/50 { background-color: #0b1120 !important; }
     html.dark .bg-gray-100 { background-color: #1f2937 !important; }
     html.dark .bg-indigo-50,
-    html.dark .bg-indigo-50\/60 { background-color: rgba(49, 46, 129, 0.35) !important; }
+    html.dark .bg-indigo-50\/60,
+    html.dark .bg-indigo-100\/60 { background-color: rgba(49, 46, 129, 0.45) !important; }
+    html.dark .text-indigo-600 { color: #818cf8 !important; }
+    html.dark .text-indigo-700 { color: #a5b4fc !important; }
     html.dark .bg-emerald-50,
     html.dark .bg-green-100 { background-color: rgba(6, 78, 59, 0.4) !important; }
     html.dark .bg-rose-50,
@@ -114,7 +117,7 @@
   {% endif %}
 
   <!-- Main Content -->
-  <main class="w-full max-w-7xl mx-auto flex-grow px-3 sm:px-6 lg:px-8">
+  <main class="w-full flex-grow">
     {% block content %}
     {% endblock %}
   </main>
