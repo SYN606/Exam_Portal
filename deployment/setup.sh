@@ -69,6 +69,19 @@ if [ ! -f "$APP_DIR/.env" ]; then
     echo "Created $APP_DIR/.env in production mode with a generated SECRET_KEY."
 else
     echo "$APP_DIR/.env already exists; keeping existing configuration."
+    if [ "$DOMAIN" != "_" ]; then
+        if grep -q '^ALLOWED_HOSTS=' "$APP_DIR/.env"; then
+            CURRENT_HOSTS="$(grep '^ALLOWED_HOSTS=' "$APP_DIR/.env" | head -n1 | cut -d'=' -f2-)"
+            if ! echo ",$CURRENT_HOSTS," | grep -q ",$DOMAIN,"; then
+                NEW_HOSTS="${CURRENT_HOSTS:+$CURRENT_HOSTS,}$DOMAIN"
+                sed -i "s|^ALLOWED_HOSTS=.*|ALLOWED_HOSTS=$NEW_HOSTS|" "$APP_DIR/.env"
+                echo "Added '$DOMAIN' to ALLOWED_HOSTS in $APP_DIR/.env."
+            fi
+        else
+            echo "ALLOWED_HOSTS=$DOMAIN,localhost,127.0.0.1" >> "$APP_DIR/.env"
+            echo "Set ALLOWED_HOSTS=$DOMAIN,localhost,127.0.0.1 in $APP_DIR/.env."
+        fi
+    fi
 fi
 
 # Optional interactive superuser setup on first install
