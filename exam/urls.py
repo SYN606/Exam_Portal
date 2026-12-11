@@ -14,10 +14,10 @@ app_name = "exam"
 urlpatterns = [
     # Exam List / Homepage (/exam/)
     path("", HomeView.as_view(), name="exam_list"),
-    # Start/Active Exam Page (/exam/1/)
-    path("<int:exam_id>/", StartExamView.as_view(), name="start_exam"),
-    # Exam Results Page (/exam/result/1/)
-    path("result/<int:participant_id>/",
+    # Start/Active Exam Page (/exam/<uuid>/)
+    path("<uuid:exam_uuid>/", StartExamView.as_view(), name="start_exam"),
+    # Exam Results Page (/exam/result/<uuid>/)
+    path("result/<uuid:participant_uuid>/",
          ResultPageView.as_view(),
          name="result_page"),
     # AJAX Endpoints

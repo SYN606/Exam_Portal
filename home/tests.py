@@ -327,7 +327,7 @@ class StudentDashboardTests(TestCase):
     def test_exam_detail_explanations_rendered(self):
         """Student exam review displays question text, explanation, and correct answer badge."""
         self.client.login(username="dashboard_student", password="ComplexPass123!@#")
-        detail_url = reverse("home:exam-detail", kwargs={"participant_id": self.participant.pk})
+        detail_url = reverse("home:exam-detail", kwargs={"participant_uuid": self.participant.uuid})
         response = self.client.get(detail_url)
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "What is H2O?")
@@ -335,10 +335,14 @@ class StudentDashboardTests(TestCase):
         self.assertContains(response, "Correct")
 
     def test_student_cannot_view_another_students_exam_detail(self):
-        """A student cannot access another student's exam review page."""
+        """A student cannot access another student's exam review page, nor guess integer IDs."""
         self.client.login(username="other_student", password="ComplexPass123!@#")
-        detail_url = reverse("home:exam-detail", kwargs={"participant_id": self.participant.pk})
+        detail_url = reverse("home:exam-detail", kwargs={"participant_uuid": self.participant.uuid})
         response = self.client.get(detail_url)
         self.assertEqual(response.status_code, 404)
+
+        # Numeric ID URLs are rejected
+        numeric_resp = self.client.get(f"/dashboard/{self.participant.pk}/")
+        self.assertEqual(numeric_resp.status_code, 404)
 
 

@@ -1,5 +1,6 @@
 import json
 import random
+from uuid import UUID
 
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
@@ -16,8 +17,8 @@ class StartExamView(LoginRequiredMixin, View):
 
     login_url = "home:login"
 
-    def get(self, request: HttpRequest, exam_id: int) -> HttpResponse:
-        exam = get_object_or_404(Exam, pk=exam_id, is_active=True)
+    def get(self, request: HttpRequest, exam_uuid: UUID) -> HttpResponse:
+        exam = get_object_or_404(Exam, uuid=exam_uuid, is_active=True)
         now = timezone.now()
 
         if exam.start_time and now < exam.start_time:
@@ -60,7 +61,7 @@ class StartExamView(LoginRequiredMixin, View):
 
             messages.error(request,
                            "Time is up! Your exam has been submitted.")
-            return redirect("exam:result_page", participant_id=participant.pk)
+            return redirect("exam:result_page", participant_uuid=participant.uuid)
 
         saved_answers = dict(
             ParticipantAnswer.objects.filter(
@@ -94,7 +95,7 @@ class StartExamView(LoginRequiredMixin, View):
                 "exam": exam,
                 "questions_json": json.dumps(questions_data),
                 "saved_answers": json.dumps(saved_answers),
-                "participant_id": participant.pk,
+                "participant_id": str(participant.uuid),
                 "remaining_seconds": int(remaining_seconds),
                 "initial_warning_count": participant.warning_count,
             })

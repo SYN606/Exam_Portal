@@ -45,7 +45,7 @@
                         <span class="text-lg font-extrabold text-gray-800">{{ item.score }}</span>
                     </div>
 
-                    <a href="{% url 'home:exam-detail' item.id %}"
+                    <a href="{% url 'home:exam-detail' item.uuid %}"
                         class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 text-indigo-600 font-semibold text-sm hover:bg-indigo-600 hover:text-white transition shadow-2xs">
                         Review <i class="fas fa-arrow-right text-xs"></i>
                     </a>

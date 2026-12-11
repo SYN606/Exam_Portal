@@ -12,7 +12,8 @@ class ResultPageView(LoginRequiredMixin, DetailView):
     model = Participant
     template_name = "exam_detail.html"
     context_object_name = "participant"
-    pk_url_kwarg = "participant_id"
+    slug_field = "uuid"
+    slug_url_kwarg = "participant_uuid"
 
     def get_queryset(self):
         return (

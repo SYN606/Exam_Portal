@@ -172,7 +172,7 @@
                             <span class="text-xs text-gray-400">/ {{ item.exam.total_marks }}</span>
                         </div>
 
-                        <a href="{% url 'home:exam-detail' item.id %}"
+                        <a href="{% url 'home:exam-detail' item.uuid %}"
                             class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-600 text-white font-semibold text-sm hover:bg-indigo-700 transition shadow-sm hover:shadow">
                             Review Answers <i class="fas fa-arrow-right text-xs"></i>
                         </a>

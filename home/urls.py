@@ -32,12 +32,12 @@ urlpatterns = [
     path("dashboard/", StudentDashboardView.as_view(), name="student-dashboard"),
     path("my-history/", StudentExamHistoryView.as_view(), name="exam-history"),
     path(
-        "dashboard/<int:participant_id>/",
+        "dashboard/<uuid:participant_uuid>/",
         StudentExamDetailView.as_view(),
         name="exam-detail",
     ),
     path(
-        "my-history/<int:participant_id>/",
+        "my-history/<uuid:participant_uuid>/",
         StudentExamDetailView.as_view(),
         name="exam-detail-legacy",
     ),

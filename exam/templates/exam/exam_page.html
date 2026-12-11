@@ -317,7 +317,7 @@ function examApp() {
         currentIndex: 0,
         questions: JSON.parse('{{ questions_json|escapejs }}'),
         userAnswers: JSON.parse('{{ saved_answers|escapejs }}'),
-        participantId: {{ participant_id }},
+        participantId: '{{ participant_id }}',
         csrfToken: '{{ csrf_token }}',
         timeLeft: {{ remaining_seconds }},
         timerInterval: null,
@@ -445,10 +445,10 @@ function examApp() {
                     window.location.href = data.redirect_url;
                     return;
                 }
-                window.location.href = "{% url 'exam:result_page' participant_id=participant_id %}";
+                window.location.href = "{% url 'exam:result_page' participant_uuid=participant_id %}";
             })
             .catch(() => {
-                window.location.href = "{% url 'exam:result_page' participant_id=participant_id %}";
+                window.location.href = "{% url 'exam:result_page' participant_uuid=participant_id %}";
             });
         },
 
@@ -490,7 +490,7 @@ function examApp() {
                     if (this.devtoolsCheckInterval) {
                         clearInterval(this.devtoolsCheckInterval);
                     }
-                    window.location.href = data.redirect_url || "{% url 'exam:result_page' participant_id=participant_id %}";
+                    window.location.href = data.redirect_url || "{% url 'exam:result_page' participant_uuid=participant_id %}";
                 } else {
                     this.showWarningModal = true;
                 }
