@@ -7,10 +7,10 @@ from ..models import Participant
 
 
 class ResultPageView(LoginRequiredMixin, DetailView):
-    """Displays exam results and breakdown for a given participant."""
+    """Displays exam results and breakdown using the unified exam_detail template."""
 
     model = Participant
-    template_name = "exam/result.html"
+    template_name = "exam_detail.html"
     context_object_name = "participant"
     pk_url_kwarg = "participant_id"
 
@@ -26,10 +26,31 @@ class ResultPageView(LoginRequiredMixin, DetailView):
     def get_context_data(self, **kwargs: Any) -> dict[str, Any]:
         context = super().get_context_data(**kwargs)
         participant = cast(Participant, context["participant"])
-        answers = participant.answers.select_related(
-            "question", "selected_option"
-        ).prefetch_related("question__options").all()
+        answers = list(
+            participant.answers.select_related(
+                "question", "selected_option"
+            )
+            .prefetch_related("question__options")
+            .order_by("question__order", "id")
+            .all()
+        )
+
+        total_questions = participant.exam.questions.count()
+        total_marks = total_questions * participant.exam.marks_per_question
+        attempted = participant.total_correct + participant.total_wrong
+        accuracy = (
+            round((participant.total_correct / attempted) * 100, 1)
+            if attempted > 0 else 0.0
+        )
+        score_percent = (
+            round((participant.score / total_marks) * 100, 1)
+            if total_marks > 0 else 0.0
+        )
+
         context["answers"] = answers
-        context["attempted_questions_count"] = answers.filter(
-            selected_option__isnull=False).count()
+        context["total_questions"] = total_questions
+        context["attempted_questions"] = attempted
+        context["attempted_questions_count"] = attempted
+        context["accuracy"] = accuracy
+        context["score_percent"] = score_percent
         return context

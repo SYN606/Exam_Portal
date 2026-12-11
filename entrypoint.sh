@@ -195,6 +195,9 @@ if [ "$#" -gt 0 ]; then
 fi
 
 if [ "$ENV" = "production" ]; then
+    echo "Ensuring production cache table exists..."
+    "$PY_BIN" manage.py createcachetable
+
     echo "Collecting static files..."
     "$PY_BIN" manage.py collectstatic --no-input
 

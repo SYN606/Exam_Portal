@@ -1,13 +1,13 @@
 import logging
 
 from django.contrib import messages
-from django.core.cache import cache
 from django.shortcuts import redirect, render
 from django.views import View
 from django.views.generic import TemplateView
 
 from home.forms import ContactForm
 from home.models import ContactMessage
+from home.utils import get_client_ip, is_rate_limited, record_rate_limit_hit
 
 logger = logging.getLogger(__name__)
 
@@ -22,12 +22,6 @@ class AboutView(TemplateView):
 
 class ContactView(View):
     template_name = "contact.html"
-
-    def _client_ip(self, request) -> str:
-        xff = request.META.get("HTTP_X_FORWARDED_FOR")
-        if xff:
-            return xff.split(",")[0].strip()
-        return request.META.get("REMOTE_ADDR", "unknown")
 
     def get(self, request):
         initial_name = ""
@@ -51,9 +45,8 @@ class ContactView(View):
         )
 
     def post(self, request):
-        rate_key = f"contact_submit:{self._client_ip(request)}"
-        attempts = cache.get(rate_key, 0)
-        if attempts >= 5:
+        rate_key = f"contact_submit:{get_client_ip(request)}"
+        if is_rate_limited(rate_key, limit=5, timeout=600):
             messages.error(
                 request,
                 "Too many messages sent recently. Please try again in a few minutes.",
@@ -67,11 +60,7 @@ class ContactView(View):
                 contact_msg.user = request.user
             contact_msg.save()
 
-            if not cache.add(rate_key, 1, timeout=600):
-                try:
-                    cache.incr(rate_key)
-                except ValueError:
-                    cache.set(rate_key, 1, timeout=600)
+            record_rate_limit_hit(rate_key, timeout=600)
 
             logger.info(
                 "Contact message received: id=%s category=%s email=%s",
