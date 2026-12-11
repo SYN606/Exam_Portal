@@ -109,12 +109,28 @@ systemctl daemon-reload
 systemctl enable --now exam-portal
 
 echo "==> [7/7] Configuring Nginx reverse proxy..."
+if [ "$DOMAIN" != "_" ]; then
+    NGINX_DEFAULT_BLOCK=$(cat <<'DEFEOF'
+# Reject direct IP / unknown Host header requests
+server {
+    listen 80 default_server;
+    listen [::]:80 default_server;
+    server_name _;
+    return 444;
+}
+
+DEFEOF
+)
+else
+    NGINX_DEFAULT_BLOCK=""
+fi
+
 cat > /etc/nginx/sites-available/exam-portal <<EOF
 upstream exam_portal_app {
     server unix:/run/exam-portal/exam-portal.sock fail_timeout=0;
 }
 
-server {
+${NGINX_DEFAULT_BLOCK}server {
     listen 80;
     listen [::]:80;
     server_name $DOMAIN;
@@ -169,6 +185,20 @@ systemctl reload nginx
 if [ "$DOMAIN" != "_" ] && [ -n "$CERTBOT_EMAIL" ]; then
     echo "==> Obtaining SSL certificate via Certbot for $DOMAIN..."
     certbot --nginx -d "$DOMAIN" --non-interactive --agree-tos -m "$CERTBOT_EMAIL" --redirect
+
+    if ! grep -q "ssl_reject_handshake on;" /etc/nginx/sites-available/exam-portal; then
+        cat >> /etc/nginx/sites-available/exam-portal <<'SSLEOF'
+
+# Reject direct HTTPS IP / unknown SNI requests
+server {
+    listen 443 ssl default_server;
+    listen [::]:443 ssl default_server;
+    server_name _;
+    ssl_reject_handshake on;
+}
+SSLEOF
+        nginx -t && systemctl reload nginx
+    fi
 fi
 
 echo ""
