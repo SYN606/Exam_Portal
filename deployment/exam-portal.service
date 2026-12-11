@@ -8,6 +8,7 @@ User=www-data
 Group=www-data
 WorkingDirectory=/var/www/exam-portal
 EnvironmentFile=/var/www/exam-portal/.env
+Environment="HOME=/run/exam-portal"
 Environment="PATH=/var/www/exam-portal/.venv/bin:/usr/local/bin:/usr/bin:/bin"
 Environment="GUNICORN_BIND=unix:/run/exam-portal/exam-portal.sock"
 RuntimeDirectory=exam-portal
