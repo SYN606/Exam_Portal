@@ -95,10 +95,14 @@
                     Once submitted, you cannot change your answers.
                 </p>
             </div>
-            <div class="grid grid-cols-2 gap-3 text-xs font-semibold">
+            <div class="grid grid-cols-3 gap-2.5 text-xs font-semibold">
                 <div class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 dark:text-emerald-300">
                     <span class="block text-lg font-extrabold" x-text="Object.keys(userAnswers).length"></span>
                     Answered
+                </div>
+                <div class="p-3 rounded-2xl bg-purple-50 text-purple-700 dark:text-purple-300">
+                    <span class="block text-lg font-extrabold" x-text="Object.keys(markedForReview).length"></span>
+                    Marked
                 </div>
                 <div class="p-3 rounded-2xl bg-amber-50 text-amber-700 dark:text-amber-300">
                     <span class="block text-lg font-extrabold" x-text="Math.max(0, questions.length - Object.keys(userAnswers).length)"></span>
@@ -168,6 +172,14 @@
             </div>
 
             <div class="flex flex-wrap items-center gap-2 self-start md:self-auto">
+                <!-- Font Size Controls -->
+                <div class="inline-flex items-center rounded-xl bg-white/15 p-0.5 text-xs font-bold">
+                    <button type="button" @click="decreaseFont()" title="Decrease text size"
+                        class="px-2 py-1.5 rounded-lg hover:bg-white/20 transition">A-</button>
+                    <button type="button" @click="increaseFont()" title="Increase text size"
+                        class="px-2 py-1.5 rounded-lg hover:bg-white/20 transition">A+</button>
+                </div>
+
                 <!-- Theme Toggle -->
                 <button type="button" @click="toggleExamTheme()"
                     :aria-label="isDark ? 'Switch to light mode' : 'Switch to dark mode'"
@@ -202,6 +214,18 @@
                 Fullscreen is enforced. Exiting fullscreen or switching tabs is limited to 3 warnings before auto-submission. Developer Tools, Inspect mode, Print, right-click, and copy/paste shortcuts are blocked.
             </div>
         </div>
+
+        <!-- LIVE COMPLETION PROGRESS BAR -->
+        <div class="mt-3">
+            <div class="flex items-center justify-between text-[11px] font-semibold text-indigo-100 mb-1">
+                <span x-text="Object.keys(userAnswers).length + ' of ' + questions.length + ' answered'"></span>
+                <span x-text="progressPercent + '%'"></span>
+            </div>
+            <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-400 transition-all duration-300 rounded-full"
+                     :style="'width: ' + progressPercent + '%'"></div>
+            </div>
+        </div>
     </div>
 
     <!-- MAIN TWO-COLUMN LAYOUT -->
@@ -218,14 +242,21 @@
 
             <div x-show="!loadingQuestion" class="space-y-6">
                 <!-- QUESTION HEADER -->
-                <div class="flex items-start justify-between gap-4 border-b border-gray-100 pb-4">
-                    <div class="flex items-start gap-2.5">
+                <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
+                    <div class="flex items-start gap-2.5 flex-1 min-w-0">
                         <span class="text-indigo-600 font-extrabold text-xl" x-text="'Q' + (currentIndex + 1) + '.'"></span>
-                        <h2 class="text-lg sm:text-xl font-bold text-gray-900 leading-snug" x-text="currentQuestion.text"></h2>
+                        <h2 class="font-bold text-gray-900 leading-snug"
+                            :class="questionTextClass"
+                            x-text="currentQuestion.text"></h2>
                     </div>
-                    <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 whitespace-nowrap">
-                        Question <span x-text="currentIndex + 1"></span> of <span x-text="questions.length"></span>
-                    </span>
+                    <div class="flex items-center gap-2 shrink-0">
+                        <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 whitespace-nowrap">
+                            +{{ exam.marks_per_question }}{% if exam.negative_marks %} / -{{ exam.negative_marks }}{% endif %}
+                        </span>
+                        <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 whitespace-nowrap">
+                            <span x-text="currentIndex + 1"></span> / <span x-text="questions.length"></span>
+                        </span>
+                    </div>
                 </div>
 
                 <!-- OPTIONS LIST -->
@@ -242,7 +273,7 @@
                             <span :class="userAnswers[currentQuestion.id] == opt.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-100 text-gray-600 border-gray-200 dark:border-gray-700'"
                                 class="h-7 w-7 shrink-0 rounded-lg border text-xs font-bold flex items-center justify-center transition"
                                 x-text="String.fromCharCode(65 + optIdx)"></span>
-                            <span x-text="opt.text" class="text-gray-800 font-medium text-sm sm:text-base flex-grow"></span>
+                            <span x-text="opt.text" class="text-gray-800 font-medium flex-grow" :class="optionTextClass"></span>
                             <i class="fas fa-check-circle text-indigo-600 text-base shrink-0" x-show="userAnswers[currentQuestion.id] == opt.id" x-cloak></i>
                         </label>
                     </template>
@@ -250,15 +281,30 @@
 
                 <!-- ACTION BUTTONS (Desktop) -->
                 <div class="hidden lg:flex items-center justify-between pt-6 border-t border-gray-100 gap-3">
-                    <button @click="if (currentIndex > 0) goToQuestion(currentIndex - 1)"
-                        :disabled="currentIndex === 0"
-                        :class="currentIndex === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100'"
-                        class="px-5 py-2.5 text-sm font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl transition flex items-center gap-2">
-                        <i class="fas fa-chevron-left text-xs"></i> Previous
-                    </button>
+                    <div class="flex items-center gap-2">
+                        <button @click="if (currentIndex > 0) goToQuestion(currentIndex - 1)"
+                            :disabled="currentIndex === 0"
+                            :class="currentIndex === 0 ? 'opacity-40 cursor-not-allowed' : 'hover:bg-gray-100'"
+                            class="px-5 py-2.5 text-sm font-semibold text-gray-700 bg-gray-50 border border-gray-200 rounded-xl transition flex items-center gap-2">
+                            <i class="fas fa-chevron-left text-xs"></i> Previous
+                        </button>
+
+                        <button type="button" @click="clearResponse()"
+                            x-show="isAnswered(currentQuestion.id)" x-cloak
+                            class="px-4 py-2.5 text-sm font-semibold text-gray-600 bg-gray-50 border border-gray-200 rounded-xl hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition flex items-center gap-1.5">
+                            <i class="fas fa-eraser text-xs"></i> Clear
+                        </button>
+                    </div>
 
                     <div class="flex items-center gap-3">
-                        <button type="button" @click="toggleMarkForReview()"
+                        <button type="button" @click="clearResponse()"
+                x-show="isAnswered(currentQuestion.id)" x-cloak
+                aria-label="Clear response"
+                class="px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 rounded-xl flex items-center gap-1">
+                <i class="fas fa-eraser"></i>
+            </button>
+
+            <button type="button" @click="toggleMarkForReview()"
                             :class="isMarked(currentQuestion.id) ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'"
                             class="px-4 py-2.5 text-sm font-semibold border rounded-xl transition flex items-center gap-2">
                             <i class="fas fa-bookmark text-xs"></i>
@@ -286,14 +332,27 @@
             </button>
 
             <div>
-                <div class="flex items-center justify-between mb-3">
+                <div class="flex items-center justify-between mb-2">
                     <h3 class="font-bold text-gray-800 text-sm">Question Palette</h3>
-                    <span class="text-xs text-gray-400 font-semibold" x-text="Object.keys(userAnswers).length + ' / ' + questions.length + ' Answered'"></span>
+                    <span class="text-xs text-gray-400 font-semibold" x-text="Object.keys(userAnswers).length + ' / ' + questions.length"></span>
+                </div>
+
+                <!-- Palette Filter Pills -->
+                <div class="grid grid-cols-3 gap-1.5 mb-3 text-[11px] font-semibold">
+                    <button type="button" @click="paletteFilter = 'all'"
+                        :class="paletteFilter === 'all' ? 'bg-indigo-600 text-white' : 'bg-gray-100 text-gray-600'"
+                        class="py-1.5 rounded-lg transition">All</button>
+                    <button type="button" @click="paletteFilter = 'unanswered'"
+                        :class="paletteFilter === 'unanswered' ? 'bg-amber-500 text-white' : 'bg-gray-100 text-gray-600'"
+                        class="py-1.5 rounded-lg transition">Unattempted</button>
+                    <button type="button" @click="paletteFilter = 'marked'"
+                        :class="paletteFilter === 'marked' ? 'bg-purple-600 text-white' : 'bg-gray-100 text-gray-600'"
+                        class="py-1.5 rounded-lg transition">Marked</button>
                 </div>
 
                 <div class="grid grid-cols-5 gap-2 max-h-72 overflow-y-auto pr-1">
                     <template x-for="(q, idx) in questions" :key="q.id">
-                        <button @click="goToQuestion(idx)"
+                        <button x-show="shouldShowInPalette(q)" @click="goToQuestion(idx)"
                             :class="getPaletteClass(idx)"
                             class="h-10 rounded-xl transition font-semibold text-sm flex items-center justify-center shadow-2xs"
                             x-text="idx + 1">
@@ -381,6 +440,13 @@
                 <span x-text="(currentIndex + 1) + '/' + questions.length"></span>
             </button>
 
+            <button type="button" @click="clearResponse()"
+                x-show="isAnswered(currentQuestion.id)" x-cloak
+                aria-label="Clear response"
+                class="px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 rounded-xl flex items-center gap-1">
+                <i class="fas fa-eraser"></i>
+            </button>
+
             <button type="button" @click="toggleMarkForReview()"
                 :aria-label="isMarked(currentQuestion.id) ? 'Unmark review' : 'Mark for review'"
                 :class="isMarked(currentQuestion.id) ? 'bg-purple-600 text-white' : 'bg-purple-50 text-purple-700 border border-purple-200'"
@@ -451,7 +517,36 @@ function examApp() {
         isDark: document.documentElement.classList.contains('dark'),
         isSubmitting: false,
         saveStatus: 'saved',
+        paletteFilter: 'all',
+        fontSizeLevel: 1,
         submitReason: 'Evaluating answers and finalizing your submission.',
+
+        get progressPercent() {
+            if (!this.questions.length) return 0;
+            return Math.round((Object.keys(this.userAnswers).length / this.questions.length) * 100);
+        },
+
+        get questionTextClass() {
+            return ['text-base sm:text-lg', 'text-lg sm:text-xl', 'text-xl sm:text-2xl'][this.fontSizeLevel] || 'text-lg sm:text-xl';
+        },
+
+        get optionTextClass() {
+            return ['text-xs sm:text-sm', 'text-sm sm:text-base', 'text-base sm:text-lg'][this.fontSizeLevel] || 'text-sm sm:text-base';
+        },
+
+        increaseFont() {
+            if (this.fontSizeLevel < 2) this.fontSizeLevel++;
+        },
+
+        decreaseFont() {
+            if (this.fontSizeLevel > 0) this.fontSizeLevel--;
+        },
+
+        shouldShowInPalette(q) {
+            if (this.paletteFilter === 'marked') return this.isMarked(q.id);
+            if (this.paletteFilter === 'unanswered') return !this.isAnswered(q.id);
+            return true;
+        },
 
         get currentQuestion() {
             const meta = this.questions[this.currentIndex];
@@ -556,6 +651,15 @@ function examApp() {
             this.pendingAnswers[qid] = optionId;
             this.persistLocal();
             this.saveAnswerAjax(qid, optionId);
+        },
+
+        clearResponse() {
+            const qid = this.currentQuestion.id;
+            if (!qid || !this.userAnswers[qid]) return;
+            delete this.userAnswers[qid];
+            this.pendingAnswers[qid] = null;
+            this.persistLocal();
+            this.saveAnswerAjax(qid, null);
         },
 
         saveAndNext() {
@@ -790,6 +894,16 @@ function examApp() {
                     this.goToQuestion(this.currentIndex + 1);
                 } else if (e.key === "ArrowLeft" && this.currentIndex > 0) {
                     this.goToQuestion(this.currentIndex - 1);
+                } else if (key === "M") {
+                    this.toggleMarkForReview();
+                } else if (["1", "2", "3", "4"].includes(key)) {
+                    const optIdx = parseInt(key, 10) - 1;
+                    const opts = this.currentQuestion.options || [];
+                    if (opts[optIdx]) this.selectOption(opts[optIdx].id);
+                } else if (["A", "B", "C", "D"].includes(key) && !isMod) {
+                    const optIdx = key.charCodeAt(0) - 65;
+                    const opts = this.currentQuestion.options || [];
+                    if (opts[optIdx]) this.selectOption(opts[optIdx].id);
                 }
             }
         },

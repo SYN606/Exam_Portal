@@ -47,7 +47,15 @@ class SaveAnswerView(LoginRequiredMixin, View):
 
             question = Question.objects.get(id=data.get("question_id"),
                                             exam=exam)
-            option = Option.objects.get(id=data.get("selected_option"),
+            selected_opt_id = data.get("selected_option")
+            if selected_opt_id in (None, ""):
+                answer_obj, _ = ParticipantAnswer.objects.get_or_create(
+                    participant=participant, question=question)
+                answer_obj.selected_option = None
+                answer_obj.save(update_fields=["selected_option", "answered_at"])
+                return JsonResponse({"message": "cleared"})
+
+            option = Option.objects.get(id=selected_opt_id,
                                         question=question)
 
             answer_obj, _ = ParticipantAnswer.objects.get_or_create(

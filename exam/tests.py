@@ -513,4 +513,40 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(resp.context["total_participants"], 2)
         self.assertEqual(resp.context["percentile"], 0.0)
 
+    def test_clear_saved_answer_via_save_answer_api(self):
+        """Sending selected_option=None clears an existing answer so students avoid negative marks."""
+        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+        save_url = reverse("exam:save_answer")
+
+        # Save an answer
+        self.client.post(
+            save_url,
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": self.q1.pk,
+                "selected_option": self.opt1_q1.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertIsNotNone(
+            ParticipantAnswer.objects.get(participant=participant, question=self.q1).selected_option
+        )
+
+        # Clear the answer
+        clear_resp = self.client.post(
+            save_url,
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": self.q1.pk,
+                "selected_option": None,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(clear_resp.status_code, 200)
+        self.assertEqual(clear_resp.json()["message"], "cleared")
+        self.assertIsNone(
+            ParticipantAnswer.objects.get(participant=participant, question=self.q1).selected_option
+        )
+
 
