@@ -30,7 +30,7 @@
                 </p>
             </div>
             <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-primary-950/50 text-primary-600 dark:text-primary-400">
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400">
                 <span class="material-symbols-outlined text-xl">{{ kpi.icon }}</span>
             </div>
         </div>
@@ -39,7 +39,7 @@
 
     <!-- UNREAD SUPPORT MESSAGES ALERT -->
     {% if unread_messages_count %}
-    <div class="rounded-default border border-amber-200 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/40 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div class="rounded-default border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-base-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 text-sm text-amber-800 dark:text-amber-200">
             <span class="material-symbols-outlined text-xl">mark_email_unread</span>
             <span>
@@ -90,7 +90,7 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-base-50 dark:bg-base-800/50 text-xs uppercase text-base-500 dark:text-base-400">
+                    <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Exam</th>
                             <th class="px-5 py-3 font-medium">Questions</th>
@@ -101,7 +101,7 @@
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for exam in exam_overview %}
-                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
                                 <a href="{% url 'admin:exam_exam_change' exam.pk %}" class="hover:text-primary-600">
                                     {{ exam.title }}
@@ -153,7 +153,7 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-base-50 dark:bg-base-800/50 text-xs uppercase text-base-500 dark:text-base-400">
+                    <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Student</th>
                             <th class="px-5 py-3 font-medium">Exam</th>
@@ -163,7 +163,7 @@
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for sub in recent_submissions %}
-                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
                                 {{ sub.user.username }}
                             </td>
@@ -207,7 +207,7 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-base-50 dark:bg-base-800/50 text-xs uppercase text-base-500 dark:text-base-400">
+                    <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Student</th>
                             <th class="px-5 py-3 font-medium">Exam</th>
@@ -217,7 +217,7 @@
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for session in active_sessions %}
-                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
                                 <a href="{% url 'admin:exam_participant_change' session.pk %}" class="hover:text-primary-600">
                                     {{ session.user.username }}
@@ -225,7 +225,7 @@
                             </td>
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ session.exam.title }}</td>
                             <td class="px-5 py-3">
-                                <span class="px-2 py-0.5 rounded text-xs font-semibold {% if session.warning_count > 0 %}bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-300{% else %}bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300{% endif %}">
+                                <span class="px-2 py-0.5 rounded text-xs font-semibold {% if session.warning_count > 0 %}bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200{% else %}bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300{% endif %}">
                                     {{ session.warning_count }}
                                 </span>
                             </td>
@@ -260,7 +260,7 @@
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
-                    <thead class="bg-base-50 dark:bg-base-800/50 text-xs uppercase text-base-500 dark:text-base-400">
+                    <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Student</th>
                             <th class="px-5 py-3 font-medium">Exam</th>
@@ -270,7 +270,7 @@
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for flagged in flagged_attempts %}
-                        <tr class="hover:bg-base-50 dark:hover:bg-base-800/40">
+                        <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
                                 <a href="{% url 'admin:exam_participant_change' flagged.pk %}" class="hover:text-primary-600">
                                     {{ flagged.user.username }}

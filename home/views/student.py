@@ -88,6 +88,11 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
             if total_attempted > 0
             else 0.0
         )
+        completion_rate = (
+            round((total_attempted / total_questions_encountered) * 100, 1)
+            if total_questions_encountered > 0
+            else 0.0
+        )
         avg_score = round(stats["avg_score"] or 0.0, 2)
         best_score = round(stats["best_score"] or 0.0, 2)
 
@@ -197,6 +202,12 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
                 exam.can_attempt = exam.max_attempts is None or used < exam.max_attempts
                 exam.is_upcoming = bool(exam.start_time and exam.start_time > now)
                 exam.has_active_session = exam.id in active_exam_ids
+            available_exams.sort(
+                key=lambda e: (
+                    0 if e.has_active_session else (1 if (e.can_attempt and not e.is_upcoming) else (2 if e.is_upcoming else 3)),
+                    -e.created_at.timestamp(),
+                )
+            )
 
         context["total_exams"] = stats["total_exams"] or 0
         context["avg_score"] = avg_score
@@ -209,6 +220,7 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         context["total_attempted"] = total_attempted
         context["total_questions_encountered"] = total_questions_encountered
         context["accuracy_rate"] = accuracy_rate
+        context["completion_rate"] = completion_rate
         context["available_exams"] = available_exams
         context["active_sessions"] = active_sessions
         context["trend_points"] = trend_points
