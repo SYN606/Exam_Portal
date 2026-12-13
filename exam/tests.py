@@ -10,68 +10,76 @@ User = get_user_model()
 
 
 class ExamLogicAndScoringTests(TestCase):
+
     def setUp(self):
         self.client = Client()
-        self.user = User.objects.create_user(
-            username="exam_taker",
-            password="ComplexPass123!@#",
-            role=User.Role.STUDENT
-        )
+        self.user = User.objects.create_user(username="exam_taker",
+                                             password="ComplexPass123!@#",
+                                             role=User.Role.STUDENT)
         self.client.login(username="exam_taker", password="ComplexPass123!@#")
 
         # Create teacher and exam
-        self.teacher = User.objects.create_user(
-            username="teacher1",
-            password="ComplexPass123!@#",
-            role=User.Role.TEACHER
-        )
-        self.exam = Exam.objects.create(
-            title="Python Fundamentals",
-            duration=30,
-            marks_per_question=2.0,
-            negative_marks=0.5,
-            created_by=self.teacher,
-            is_active=True
-        )
+        self.teacher = User.objects.create_user(username="teacher1",
+                                                password="ComplexPass123!@#",
+                                                role=User.Role.TEACHER)
+        self.exam = Exam.objects.create(title="Python Fundamentals",
+                                        duration=30,
+                                        marks_per_question=2.0,
+                                        negative_marks=0.5,
+                                        created_by=self.teacher,
+                                        is_active=True)
 
         # Create 3 questions with options
         # Q1: Correct is Opt1
-        self.q1 = Question.objects.create(exam=self.exam, text="What is Python?", order=1)
-        self.opt1_q1 = Option.objects.create(question=self.q1, text="Programming Language", is_correct=True)
-        self.opt2_q1 = Option.objects.create(question=self.q1, text="Snake", is_correct=False)
+        self.q1 = Question.objects.create(exam=self.exam,
+                                          text="What is Python?",
+                                          order=1)
+        self.opt1_q1 = Option.objects.create(question=self.q1,
+                                             text="Programming Language",
+                                             is_correct=True)
+        self.opt2_q1 = Option.objects.create(question=self.q1,
+                                             text="Snake",
+                                             is_correct=False)
 
         # Q2: Correct is Opt1
-        self.q2 = Question.objects.create(exam=self.exam, text="Is Python typed?", order=2)
-        self.opt1_q2 = Option.objects.create(question=self.q2, text="Dynamically typed", is_correct=True)
-        self.opt2_q2 = Option.objects.create(question=self.q2, text="Not typed", is_correct=False)
+        self.q2 = Question.objects.create(exam=self.exam,
+                                          text="Is Python typed?",
+                                          order=2)
+        self.opt1_q2 = Option.objects.create(question=self.q2,
+                                             text="Dynamically typed",
+                                             is_correct=True)
+        self.opt2_q2 = Option.objects.create(question=self.q2,
+                                             text="Not typed",
+                                             is_correct=False)
 
         # Q3: Correct is Opt1
-        self.q3 = Question.objects.create(exam=self.exam, text="Keyword for functions?", order=3)
-        self.opt1_q3 = Option.objects.create(question=self.q3, text="def", is_correct=True)
-        self.opt2_q3 = Option.objects.create(question=self.q3, text="function", is_correct=False)
+        self.q3 = Question.objects.create(exam=self.exam,
+                                          text="Keyword for functions?",
+                                          order=3)
+        self.opt1_q3 = Option.objects.create(question=self.q3,
+                                             text="def",
+                                             is_correct=True)
+        self.opt2_q3 = Option.objects.create(question=self.q3,
+                                             text="function",
+                                             is_correct=False)
 
     def test_participant_calculate_score_direct(self):
         """Test Participant.calculate_score() accuracy for correct, wrong, and unanswered questions."""
-        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        participant = Participant.objects.create(user=self.user,
+                                                 exam=self.exam)
 
         # Answer Q1 correctly
-        ParticipantAnswer.objects.create(
-            participant=participant,
-            question=self.q1,
-            selected_option=self.opt1_q1
-        )
+        ParticipantAnswer.objects.create(participant=participant,
+                                         question=self.q1,
+                                         selected_option=self.opt1_q1)
         # Answer Q2 incorrectly
-        ParticipantAnswer.objects.create(
-            participant=participant,
-            question=self.q2,
-            selected_option=self.opt2_q2
-        )
+        ParticipantAnswer.objects.create(participant=participant,
+                                         question=self.q2,
+                                         selected_option=self.opt2_q2)
         # Q3 left with no option selected (unanswered placeholder)
-        ParticipantAnswer.objects.create(
-            participant=participant,
-            question=self.q3,
-            selected_option=None
-        )
+        ParticipantAnswer.objects.create(participant=participant,
+                                         question=self.q3,
+                                         selected_option=None)
 
         participant.calculate_score()
         participant.refresh_from_db()
@@ -84,25 +92,29 @@ class ExamLogicAndScoringTests(TestCase):
 
     def test_start_exam_and_answer_flow(self):
         """Test starting exam, auto-saving answer, and final submission."""
-        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid})
+        start_url = reverse("exam:start_exam",
+                            kwargs={"exam_uuid": self.exam.uuid})
         response = self.client.get(start_url)
         self.assertEqual(response.status_code, 200)
 
         participant = Participant.objects.get(user=self.user, exam=self.exam)
         self.assertFalse(participant.is_submitted)
-        self.assertEqual(ParticipantAnswer.objects.filter(participant=participant).count(), 3)
+        self.assertEqual(
+            ParticipantAnswer.objects.filter(participant=participant).count(),
+            3)
 
         # Save single answer via AJAX
         save_url = reverse("exam:save_answer")
-        save_resp = self.client.post(
-            save_url,
-            data=json.dumps({
-                "participant_id": str(participant.uuid),
-                "question_id": self.q1.pk,
-                "selected_option": self.opt1_q1.pk
-            }),
-            content_type="application/json"
-        )
+        save_resp = self.client.post(save_url,
+                                     data=json.dumps({
+                                         "participant_id":
+                                         str(participant.uuid),
+                                         "question_id":
+                                         self.q1.pk,
+                                         "selected_option":
+                                         self.opt1_q1.pk
+                                     }),
+                                     content_type="application/json")
         self.assertEqual(save_resp.status_code, 200)
         self.assertEqual(save_resp.json().get("message"), "saved")
 
@@ -113,13 +125,12 @@ class ExamLogicAndScoringTests(TestCase):
             data=json.dumps({
                 "participant_id": str(participant.uuid),
                 "answers": {
-                    str(self.q1.pk): self.opt1_q1.pk,   # correct: +2.0
-                    str(self.q2.pk): self.opt2_q2.pk,   # wrong: -0.5
+                    str(self.q1.pk): self.opt1_q1.pk,  # correct: +2.0
+                    str(self.q2.pk): self.opt2_q2.pk,  # wrong: -0.5
                     # Q3 not answered
                 }
             }),
-            content_type="application/json"
-        )
+            content_type="application/json")
         self.assertEqual(submit_resp.status_code, 200)
         data = submit_resp.json()
         self.assertEqual(data.get("message"), "submitted")
@@ -134,53 +145,61 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(participant.score, 1.5)
 
         # Verify Result Page loads and shows answers
-        result_url = reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid})
+        result_url = reverse("exam:result_page",
+                             kwargs={"participant_uuid": participant.uuid})
         result_resp = self.client.get(result_url)
         self.assertEqual(result_resp.status_code, 200)
         self.assertContains(result_resp, "1.5")
 
     def test_auto_submit_with_suspicious_activity_reason(self):
         """Auto-submitting due to inspect mode or tab switch sets reason warning and submits exam."""
-        participant = Participant.objects.create(user=self.user, exam=self.exam)
-        ParticipantAnswer.objects.create(participant=participant, question=self.q1)
-        ParticipantAnswer.objects.create(participant=participant, question=self.q2)
-        ParticipantAnswer.objects.create(participant=participant, question=self.q3)
+        participant = Participant.objects.create(user=self.user,
+                                                 exam=self.exam)
+        ParticipantAnswer.objects.create(participant=participant,
+                                         question=self.q1)
+        ParticipantAnswer.objects.create(participant=participant,
+                                         question=self.q2)
+        ParticipantAnswer.objects.create(participant=participant,
+                                         question=self.q3)
 
         submit_url = reverse("exam:submit_exam")
         reason_msg = "Developer tools / inspect mode shortcut detected."
-        submit_resp = self.client.post(
-            submit_url,
-            data=json.dumps({
-                "participant_id": str(participant.uuid),
-                "answers": {},
-                "reason": reason_msg
-            }),
-            content_type="application/json"
-        )
+        submit_resp = self.client.post(submit_url,
+                                       data=json.dumps({
+                                           "participant_id":
+                                           str(participant.uuid),
+                                           "answers": {},
+                                           "reason":
+                                           reason_msg
+                                       }),
+                                       content_type="application/json")
         self.assertEqual(submit_resp.status_code, 200)
         participant.refresh_from_db()
         self.assertTrue(participant.is_submitted)
 
         # Check that result page loads and shows the warning message
-        result_url = reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid})
+        result_url = reverse("exam:result_page",
+                             kwargs={"participant_uuid": participant.uuid})
         result_resp = self.client.get(result_url)
         self.assertEqual(result_resp.status_code, 200)
         self.assertContains(result_resp, reason_msg)
 
     def test_result_page_blocked_before_submission(self):
         """Students must not be able to view correct answers on ResultPageView before submitting."""
-        participant = Participant.objects.create(user=self.user, exam=self.exam)
-        result_url = reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid})
+        participant = Participant.objects.create(user=self.user,
+                                                 exam=self.exam)
+        result_url = reverse("exam:result_page",
+                             kwargs={"participant_uuid": participant.uuid})
         response = self.client.get(result_url)
         self.assertEqual(response.status_code, 404)
 
     def test_save_answer_rejected_after_time_expired(self):
         """SaveAnswerView must reject answers after exam duration has elapsed."""
         from datetime import timedelta
-        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        participant = Participant.objects.create(user=self.user,
+                                                 exam=self.exam)
         Participant.objects.filter(pk=participant.pk).update(
-            started_at=timezone.now() - timedelta(minutes=31)
-        )
+            started_at=timezone.now() - timedelta(minutes=31))
 
         save_url = reverse("exam:save_answer")
         response = self.client.post(
@@ -198,17 +217,18 @@ class ExamLogicAndScoringTests(TestCase):
     def test_start_exam_calculates_score_when_time_expired(self):
         """Refreshing StartExamView after time expires must finalize submission AND calculate score."""
         from datetime import timedelta
-        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        participant = Participant.objects.create(user=self.user,
+                                                 exam=self.exam)
         ParticipantAnswer.objects.create(
             participant=participant,
             question=self.q1,
             selected_option=self.opt1_q1,
         )
         Participant.objects.filter(pk=participant.pk).update(
-            started_at=timezone.now() - timedelta(minutes=31)
-        )
+            started_at=timezone.now() - timedelta(minutes=31))
 
-        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid})
+        start_url = reverse("exam:start_exam",
+                            kwargs={"exam_uuid": self.exam.uuid})
         response = self.client.get(start_url)
         self.assertEqual(response.status_code, 302)
 
@@ -225,18 +245,20 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
         )
         admin_client = Client()
-        admin_client.login(username="admin_unfold", password="ComplexPass123!@#")
+        admin_client.login(username="admin_unfold",
+                           password="ComplexPass123!@#")
 
         for url_name in [
-            "admin:index",
-            "admin:exam_exam_changelist",
-            "admin:exam_question_changelist",
-            "admin:exam_participant_changelist",
-            "admin:home_user_changelist",
-            "admin:import_questions_csv",
+                "admin:index",
+                "admin:exam_exam_changelist",
+                "admin:exam_question_changelist",
+                "admin:exam_participant_changelist",
+                "admin:home_user_changelist",
+                "admin:import_questions_csv",
         ]:
             resp = admin_client.get(reverse(url_name))
-            self.assertEqual(resp.status_code, 200, f"Failed rendering {url_name}")
+            self.assertEqual(resp.status_code, 200,
+                             f"Failed rendering {url_name}")
 
         # Verify new admin dashboard panels and environment badge
         index_resp = admin_client.get(reverse("admin:index"))
@@ -254,7 +276,10 @@ class ExamLogicAndScoringTests(TestCase):
         perm = Permission.objects.filter(codename="view_exam").first()
         create_resp = admin_client.post(
             group_add_url,
-            {"name": "Invigilators", "permissions": [str(perm.pk)]},
+            {
+                "name": "Invigilators",
+                "permissions": [str(perm.pk)]
+            },
             follow=True,
         )
         self.assertEqual(create_resp.status_code, 200)
@@ -269,12 +294,16 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
         )
         admin_client = Client()
-        admin_client.login(username="admin_cloner", password="ComplexPass123!@#")
+        admin_client.login(username="admin_cloner",
+                           password="ComplexPass123!@#")
 
         # Clone exam via changelist action
         resp = admin_client.post(
             reverse("admin:exam_exam_changelist"),
-            {"action": "clone_selected_exams", "_selected_action": [str(self.exam.pk)]},
+            {
+                "action": "clone_selected_exams",
+                "_selected_action": [str(self.exam.pk)]
+            },
             follow=True,
         )
         self.assertEqual(resp.status_code, 200)
@@ -283,7 +312,8 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(cloned.questions.count(), self.exam.questions.count())
 
         # Export per-exam CSV
-        csv_resp = admin_client.get(reverse("admin:export_exam_csv", args=[self.exam.pk]))
+        csv_resp = admin_client.get(
+            reverse("admin:export_exam_csv", args=[self.exam.pk]))
         self.assertEqual(csv_resp.status_code, 200)
         self.assertEqual(csv_resp["Content-Type"], "text/csv")
 
@@ -298,7 +328,10 @@ class ExamLogicAndScoringTests(TestCase):
             user=self.user,
             exam=self.exam,
             warning_count=2,
-            proctoring_log=[{"timestamp": "2026-12-11T10:00:00Z", "reason": "Tab switch"}],
+            proctoring_log=[{
+                "timestamp": "2026-12-11T10:00:00Z",
+                "reason": "Tab switch"
+            }],
         )
         ParticipantAnswer.objects.create(
             participant=participant,
@@ -306,17 +339,28 @@ class ExamLogicAndScoringTests(TestCase):
             selected_option=self.opt1_q1,
         )
         admin_client = Client()
-        admin_client.login(username="admin_proctor", password="ComplexPass123!@#")
+        admin_client.login(username="admin_proctor",
+                           password="ComplexPass123!@#")
 
-        # Render Participant change page with Proctoring Timeline
-        change_resp = admin_client.get(reverse("admin:exam_participant_change", args=[participant.pk]))
+        # Render Participant change page (summary button) and dedicated inspection page
+        change_resp = admin_client.get(
+            reverse("admin:exam_participant_change", args=[participant.pk]))
         self.assertEqual(change_resp.status_code, 200)
-        self.assertContains(change_resp, "Tab switch")
+        self.assertContains(change_resp, "Open Full Inspection Page")
+
+        inspect_resp = admin_client.get(
+            reverse("admin:exam_participant_inspect", args=[participant.pk]))
+        self.assertEqual(inspect_resp.status_code, 200)
+        self.assertContains(inspect_resp, "Tab switch")
+        self.assertContains(inspect_resp, self.q1.text)
 
         # Force-submit via action
         action_resp = admin_client.post(
             reverse("admin:exam_participant_changelist"),
-            {"action": "force_submit_sessions", "_selected_action": [str(participant.pk)]},
+            {
+                "action": "force_submit_sessions",
+                "_selected_action": [str(participant.pk)]
+            },
             follow=True,
         )
         self.assertEqual(action_resp.status_code, 200)
@@ -326,7 +370,8 @@ class ExamLogicAndScoringTests(TestCase):
 
     def test_server_side_proctoring_warnings_persist_and_autosubmit(self):
         """Warnings persist across page refreshes and auto-submit on the 3rd warning."""
-        participant = Participant.objects.create(user=self.user, exam=self.exam)
+        participant = Participant.objects.create(user=self.user,
+                                                 exam=self.exam)
         ParticipantAnswer.objects.create(
             participant=participant,
             question=self.q1,
@@ -338,7 +383,10 @@ class ExamLogicAndScoringTests(TestCase):
         for i in (1, 2):
             resp = self.client.post(
                 warning_url,
-                data=json.dumps({"participant_id": str(participant.uuid), "reason": "Tab switch"}),
+                data=json.dumps({
+                    "participant_id": str(participant.uuid),
+                    "reason": "Tab switch"
+                }),
                 content_type="application/json",
             )
             self.assertEqual(resp.status_code, 200)
@@ -346,14 +394,18 @@ class ExamLogicAndScoringTests(TestCase):
             self.assertFalse(resp.json()["auto_submitted"])
 
         # Refreshing exam page still shows persisted warning_count=2
-        start_resp = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        start_resp = self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         self.assertEqual(start_resp.status_code, 200)
         self.assertEqual(start_resp.context["initial_warning_count"], 2)
 
         # 3rd warning auto-submits and calculates score
         resp3 = self.client.post(
             warning_url,
-            data=json.dumps({"participant_id": str(participant.uuid), "reason": "Tab switch"}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "reason": "Tab switch"
+            }),
             content_type="application/json",
         )
         self.assertEqual(resp3.status_code, 200)
@@ -365,7 +417,8 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(len(participant.proctoring_log), 3)
         self.assertEqual(participant.score, 2.0)
 
-    def test_question_and_option_order_shuffled_per_user_and_stable_on_refresh(self):
+    def test_question_and_option_order_shuffled_per_user_and_stable_on_refresh(
+            self):
         """Each user gets a shuffled question & option order that remains stable on refresh."""
         big_exam = Exam.objects.create(
             title="Shuffle Test Exam",
@@ -376,9 +429,12 @@ class ExamLogicAndScoringTests(TestCase):
         for i in range(10):
             q = Question.objects.create(exam=big_exam, text=f"Q{i}", order=i)
             for j in range(4):
-                Option.objects.create(question=q, text=f"Q{i}-Opt{j}", is_correct=(j == 0))
+                Option.objects.create(question=q,
+                                      text=f"Q{i}-Opt{j}",
+                                      is_correct=(j == 0))
 
-        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": big_exam.uuid})
+        start_url = reverse("exam:start_exam",
+                            kwargs={"exam_uuid": big_exam.uuid})
 
         # User 1 first load and refresh
         resp_u1_a = self.client.get(start_url)
@@ -414,12 +470,18 @@ class ExamLogicAndScoringTests(TestCase):
         for item in q_u1_a:
             r1 = self.client.post(
                 get_q_url,
-                data=json.dumps({"participant_id": str(p1.uuid), "question_id": item["id"]}),
+                data=json.dumps({
+                    "participant_id": str(p1.uuid),
+                    "question_id": item["id"]
+                }),
                 content_type="application/json",
             )
             r2 = client2.post(
                 get_q_url,
-                data=json.dumps({"participant_id": str(p2.uuid), "question_id": item["id"]}),
+                data=json.dumps({
+                    "participant_id": str(p2.uuid),
+                    "question_id": item["id"]
+                }),
                 content_type="application/json",
             )
             self.assertEqual(r1.status_code, 200)
@@ -431,7 +493,8 @@ class ExamLogicAndScoringTests(TestCase):
 
     def test_leave_exam_expires_session_and_grades_saved_answers(self):
         """Leaving an exam mid-session expires it permanently and grades saved answers."""
-        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid})
+        start_url = reverse("exam:start_exam",
+                            kwargs={"exam_uuid": self.exam.uuid})
         self.client.get(start_url)
         participant = Participant.objects.get(user=self.user, exam=self.exam)
 
@@ -458,7 +521,9 @@ class ExamLogicAndScoringTests(TestCase):
         participant.refresh_from_db()
         self.assertTrue(participant.is_submitted)
         self.assertEqual(participant.score, 2.0)
-        self.assertTrue(any("leave exam" in entry["reason"].lower() for entry in participant.proctoring_log))
+        self.assertTrue(
+            any("leave exam" in entry["reason"].lower()
+                for entry in participant.proctoring_log))
 
         # Re-entering the exam shows already_submitted
         reenter_resp = self.client.get(start_url)
@@ -477,7 +542,8 @@ class ExamLogicAndScoringTests(TestCase):
         admin_client = Client()
         admin_client.login(username="csv_admin", password="ComplexPass123!@#")
 
-        sample_resp = admin_client.get(reverse("admin:import_questions_csv_sample"))
+        sample_resp = admin_client.get(
+            reverse("admin:import_questions_csv_sample"))
         self.assertEqual(sample_resp.status_code, 200)
         self.assertIn(b"explanation", sample_resp.content)
 
@@ -493,10 +559,15 @@ class ExamLogicAndScoringTests(TestCase):
             '"Empty target option?",Yes,No,,,D,"Invalid correct option",6\n'
         ).encode("utf-8")
 
-        upload = SimpleUploadedFile("questions.csv", csv_content, content_type="text/csv")
+        upload = SimpleUploadedFile("questions.csv",
+                                    csv_content,
+                                    content_type="text/csv")
         resp = admin_client.post(
             reverse("admin:import_questions_csv"),
-            {"exam_id": target_exam.pk, "csv_file": upload},
+            {
+                "exam_id": target_exam.pk,
+                "csv_file": upload
+            },
         )
         self.assertEqual(resp.status_code, 302)
 
@@ -520,7 +591,8 @@ class ExamLogicAndScoringTests(TestCase):
             is_active=True,
             start_time=timezone.now() + timedelta(days=1),
         )
-        resp_future = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": future_exam.uuid}))
+        resp_future = self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": future_exam.uuid}))
         self.assertEqual(resp_future.status_code, 200)
         self.assertContains(resp_future, "Exam Not Available Yet")
 
@@ -531,12 +603,16 @@ class ExamLogicAndScoringTests(TestCase):
             is_active=True,
             end_time=timezone.now() - timedelta(days=1),
         )
-        resp_ended = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": ended_exam.uuid}))
+        resp_ended = self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": ended_exam.uuid}))
         self.assertEqual(resp_ended.status_code, 200)
         self.assertContains(resp_ended, "Exam Ended")
 
-        Participant.objects.create(user=self.user, exam=self.exam, is_submitted=True)
-        resp_sub = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        Participant.objects.create(user=self.user,
+                                   exam=self.exam,
+                                   is_submitted=True)
+        resp_sub = self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         self.assertEqual(resp_sub.status_code, 200)
         self.assertContains(resp_sub, "Already Submitted Exam")
 
@@ -551,11 +627,14 @@ class ExamLogicAndScoringTests(TestCase):
             max_attempts=None,  # Unlimited retakes
         )
         for i in range(5):
-            q = Question.objects.create(exam=pool_exam, text=f"Pool Q{i}", order=i)
+            q = Question.objects.create(exam=pool_exam,
+                                        text=f"Pool Q{i}",
+                                        order=i)
             Option.objects.create(question=q, text="Right", is_correct=True)
             Option.objects.create(question=q, text="Wrong", is_correct=False)
 
-        start_url = reverse("exam:start_exam", kwargs={"exam_uuid": pool_exam.uuid})
+        start_url = reverse("exam:start_exam",
+                            kwargs={"exam_uuid": pool_exam.uuid})
 
         # Attempt 1: serves 2 questions
         r1 = self.client.get(start_url)
@@ -563,17 +642,24 @@ class ExamLogicAndScoringTests(TestCase):
         q_ids_1 = json.loads(r1.context["question_ids_json"])
         self.assertEqual(len(q_ids_1), 2)
 
-        p1 = Participant.objects.get(user=self.user, exam=pool_exam, attempt_number=1)
+        p1 = Participant.objects.get(user=self.user,
+                                     exam=pool_exam,
+                                     attempt_number=1)
         self.client.post(
             reverse("exam:submit_exam"),
-            data=json.dumps({"participant_id": str(p1.uuid), "answers": {}}),
+            data=json.dumps({
+                "participant_id": str(p1.uuid),
+                "answers": {}
+            }),
             content_type="application/json",
         )
 
         # Attempt 2 allowed because max_attempts is None
         r2 = self.client.get(start_url)
         self.assertEqual(r2.status_code, 200)
-        p2 = Participant.objects.get(user=self.user, exam=pool_exam, attempt_number=2)
+        p2 = Participant.objects.get(user=self.user,
+                                     exam=pool_exam,
+                                     attempt_number=2)
         self.assertEqual(p2.attempt_number, 2)
         self.assertEqual(p2.answers.count(), 2)
 
@@ -584,16 +670,20 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
             role=User.Role.STUDENT,
         )
-        Participant.objects.create(
-            user=other, exam=self.exam, is_submitted=True, score=6.0, attempt_number=1
-        )
-        p_self = Participant.objects.create(
-            user=self.user, exam=self.exam, is_submitted=True, score=2.0, attempt_number=1
-        )
+        Participant.objects.create(user=other,
+                                   exam=self.exam,
+                                   is_submitted=True,
+                                   score=6.0,
+                                   attempt_number=1)
+        p_self = Participant.objects.create(user=self.user,
+                                            exam=self.exam,
+                                            is_submitted=True,
+                                            score=2.0,
+                                            attempt_number=1)
 
         resp = self.client.get(
-            reverse("exam:result_page", kwargs={"participant_uuid": p_self.uuid})
-        )
+            reverse("exam:result_page",
+                    kwargs={"participant_uuid": p_self.uuid}))
         self.assertEqual(resp.status_code, 200)
         self.assertEqual(resp.context["rank"], 2)
         self.assertEqual(resp.context["total_participants"], 2)
@@ -601,7 +691,8 @@ class ExamLogicAndScoringTests(TestCase):
 
     def test_clear_saved_answer_via_save_answer_api(self):
         """Sending selected_option=None clears an existing answer so students avoid negative marks."""
-        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         participant = Participant.objects.get(user=self.user, exam=self.exam)
         save_url = reverse("exam:save_answer")
 
@@ -616,8 +707,8 @@ class ExamLogicAndScoringTests(TestCase):
             content_type="application/json",
         )
         self.assertIsNotNone(
-            ParticipantAnswer.objects.get(participant=participant, question=self.q1).selected_option
-        )
+            ParticipantAnswer.objects.get(participant=participant,
+                                          question=self.q1).selected_option)
 
         # Clear the answer
         clear_resp = self.client.post(
@@ -632,13 +723,15 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(clear_resp.status_code, 200)
         self.assertEqual(clear_resp.json()["message"], "cleared")
         self.assertIsNone(
-            ParticipantAnswer.objects.get(participant=participant, question=self.q1).selected_option
-        )
+            ParticipantAnswer.objects.get(participant=participant,
+                                          question=self.q1).selected_option)
 
-    def test_deactivated_exam_redirects_gracefully_and_allows_started_submit(self):
+    def test_deactivated_exam_redirects_gracefully_and_allows_started_submit(
+            self):
         """Deactivating an exam redirects StartExamView to exam_list instead of 404, and lets started sessions submit."""
         # Start an active exam first
-        start_resp = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        start_resp = self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         self.assertEqual(start_resp.status_code, 200)
         participant = Participant.objects.get(user=self.user, exam=self.exam)
 
@@ -657,7 +750,10 @@ class ExamLogicAndScoringTests(TestCase):
         # GetQuestionView informs client with exam_inactive redirect
         q_resp = self.client.post(
             reverse("exam:get_question"),
-            data=json.dumps({"participant_id": str(participant.uuid), "question_id": self.q1.pk}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": self.q1.pk
+            }),
             content_type="application/json",
         )
         self.assertEqual(q_resp.status_code, 400)
@@ -666,11 +762,14 @@ class ExamLogicAndScoringTests(TestCase):
         # Already-started session can still submit cleanly without 404 on result_page
         submit_resp = self.client.post(
             reverse("exam:submit_exam"),
-            data=json.dumps({"participant_id": str(participant.uuid), "answers": {str(self.q1.pk): self.opt1_q1.pk}}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "answers": {
+                    str(self.q1.pk): self.opt1_q1.pk
+                }
+            }),
             content_type="application/json",
         )
         self.assertEqual(submit_resp.status_code, 200)
         participant.refresh_from_db()
         self.assertTrue(participant.is_submitted)
-
-

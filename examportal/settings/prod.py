@@ -5,12 +5,15 @@ from django.core.exceptions import ImproperlyConfigured
 
 SECRET_KEY = os.environ.get('SECRET_KEY')
 if not SECRET_KEY:
-    raise ImproperlyConfigured("The SECRET_KEY environment variable must be set in production.")
+    raise ImproperlyConfigured(
+        "The SECRET_KEY environment variable must be set in production.")
 
 DEBUG = False
 
 raw_allowed_hosts = os.environ.get('ALLOWED_HOSTS', '')
-ALLOWED_HOSTS = [host.strip() for host in raw_allowed_hosts.split(',') if host.strip()]
+ALLOWED_HOSTS = [
+    host.strip() for host in raw_allowed_hosts.split(',') if host.strip()
+]
 
 # Production database: PostgreSQL when POSTGRES_DB is set, otherwise SQLite with extended lock timeout
 if os.environ.get("POSTGRES_DB"):
@@ -66,8 +69,7 @@ CSP_POLICY = (
     "connect-src 'self'; "
     "frame-ancestors 'none'; "
     "base-uri 'self'; "
-    "form-action 'self';"
-)
+    "form-action 'self';")
 
 # Shared cache across Gunicorn workers for rate limiting
 CACHES = {
@@ -86,7 +88,8 @@ LOGGING = {
     "disable_existing_loggers": False,
     "formatters": {
         "verbose": {
-            "format": "[{asctime}] {levelname} {name} [{process:d}:{thread:d}] {message}",
+            "format":
+            "[{asctime}] {levelname} {name} [{process:d}:{thread:d}] {message}",
             "datefmt": "%Y-%m-%d %H:%M:%S",
             "style": "{",
         },

@@ -10,7 +10,8 @@ UNFOLD = {
     "SHOW_HISTORY": True,
     "SHOW_VIEW_ON_SITE": True,
     "SHOW_BACK_BUTTON": True,
-    "THEME": None,  # Enables Light / Dark / System theme switcher in the header
+    "THEME":
+    None,  # Enables Light / Dark / System theme switcher in the header
     "ENVIRONMENT": "exam.dashboard.environment_callback",
     "DASHBOARD_CALLBACK": "exam.dashboard.dashboard_callback",
     "COLORS": {
@@ -50,13 +51,18 @@ UNFOLD = {
         },
     },
     "SIDEBAR": {
-        "show_search": True,
-        "show_all_applications": False,
+        "show_search":
+        True,
+        "show_all_applications":
+        False,
         "navigation": [
             {
-                "title": _("Overview"),
-                "separator": False,
-                "collapsible": False,
+                "title":
+                _("Overview"),
+                "separator":
+                False,
+                "collapsible":
+                False,
                 "items": [
                     {
                         "title": _("Dashboard"),
@@ -66,60 +72,103 @@ UNFOLD = {
                 ],
             },
             {
-                "title": _("Exam Management"),
-                "separator": True,
-                "collapsible": False,
+                "title":
+                _("Exam Management"),
+                "separator":
+                True,
+                "collapsible":
+                False,
                 "items": [
                     {
-                        "title": _("Exams"),
-                        "icon": "school",
-                        "link": reverse_lazy("admin:exam_exam_changelist"),
-                        "permission": lambda request: request.user.has_perm("exam.view_exam"),
+                        "title":
+                        _("Exams"),
+                        "icon":
+                        "school",
+                        "link":
+                        reverse_lazy("admin:exam_exam_changelist"),
+                        "permission":
+                        lambda request: request.user.has_perm("exam.view_exam"
+                                                              ),
                     },
                     {
-                        "title": _("Questions"),
-                        "icon": "quiz",
-                        "link": reverse_lazy("admin:exam_question_changelist"),
-                        "permission": lambda request: request.user.has_perm("exam.view_question"),
+                        "title":
+                        _("Questions"),
+                        "icon":
+                        "quiz",
+                        "link":
+                        reverse_lazy("admin:exam_question_changelist"),
+                        "permission":
+                        lambda request: request.user.has_perm(
+                            "exam.view_question"),
                     },
                     {
-                        "title": _("Import Questions CSV"),
-                        "icon": "upload_file",
-                        "link": reverse_lazy("admin:import_questions_csv"),
-                        "permission": lambda request: request.user.has_perm("exam.add_question"),
+                        "title":
+                        _("Import Questions CSV"),
+                        "icon":
+                        "upload_file",
+                        "link":
+                        reverse_lazy("admin:import_questions_csv"),
+                        "permission":
+                        lambda request: request.user.has_perm(
+                            "exam.add_question"),
                     },
                     {
-                        "title": _("Participants & Results"),
-                        "icon": "assignment_ind",
-                        "link": reverse_lazy("admin:exam_participant_changelist"),
-                        "badge": "exam.dashboard.active_sessions_badge",
-                        "permission": lambda request: request.user.has_perm("exam.view_participant"),
+                        "title":
+                        _("Participants & Results"),
+                        "icon":
+                        "assignment_ind",
+                        "link":
+                        reverse_lazy("admin:exam_participant_changelist"),
+                        "badge":
+                        "exam.dashboard.active_sessions_badge",
+                        "permission":
+                        lambda request: request.user.has_perm(
+                            "exam.view_participant"),
                     },
                 ],
             },
             {
-                "title": _("Users & Access"),
-                "separator": True,
-                "collapsible": True,
+                "title":
+                _("Users & Access"),
+                "separator":
+                True,
+                "collapsible":
+                True,
                 "items": [
                     {
-                        "title": _("Users"),
-                        "icon": "manage_accounts",
-                        "link": reverse_lazy("admin:home_user_changelist"),
-                        "permission": lambda request: request.user.has_perm("home.view_user"),
+                        "title":
+                        _("Users"),
+                        "icon":
+                        "manage_accounts",
+                        "link":
+                        reverse_lazy("admin:home_user_changelist"),
+                        "permission":
+                        lambda request: request.user.has_perm("home.view_user"
+                                                              ),
                     },
                     {
-                        "title": _("Groups"),
-                        "icon": "group",
-                        "link": reverse_lazy("admin:auth_group_changelist"),
-                        "permission": lambda request: request.user.has_perm("auth.view_group"),
+                        "title":
+                        _("Groups"),
+                        "icon":
+                        "group",
+                        "link":
+                        reverse_lazy("admin:auth_group_changelist"),
+                        "permission":
+                        lambda request: request.user.has_perm("auth.view_group"
+                                                              ),
                     },
                     {
-                        "title": _("Contact Messages"),
-                        "icon": "mail",
-                        "link": reverse_lazy("admin:home_contactmessage_changelist"),
-                        "badge": "exam.dashboard.unread_messages_badge",
-                        "permission": lambda request: request.user.has_perm("home.view_contactmessage"),
+                        "title":
+                        _("Contact Messages"),
+                        "icon":
+                        "mail",
+                        "link":
+                        reverse_lazy("admin:home_contactmessage_changelist"),
+                        "badge":
+                        "exam.dashboard.unread_messages_badge",
+                        "permission":
+                        lambda request: request.user.has_perm(
+                            "home.view_contactmessage"),
                     },
                 ],
             },

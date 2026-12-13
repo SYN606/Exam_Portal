@@ -71,6 +71,7 @@ class User(AbstractUser):
 
 
 class ContactMessage(models.Model):
+
     class Category(models.TextChoices):
         GENERAL = "general", "General Inquiry"
         SUPPORT = "support", "Technical Support"

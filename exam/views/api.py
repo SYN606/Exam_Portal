@@ -18,7 +18,8 @@ logger = logging.getLogger(__name__)
 MAX_PROCTORING_WARNINGS = 3
 
 
-def _validate_active_session(participant: Participant, now) -> tuple[str | None, bool]:
+def _validate_active_session(participant: Participant,
+                             now) -> tuple[str | None, bool]:
     """Return (error_message, time_expired) for an active exam session."""
     if participant.is_submitted:
         return "Exam already submitted", False
@@ -61,11 +62,11 @@ class SaveAnswerView(LoginRequiredMixin, View):
                 answer_obj, _ = ParticipantAnswer.objects.get_or_create(
                     participant=participant, question=question)
                 answer_obj.selected_option = None
-                answer_obj.save(update_fields=["selected_option", "answered_at"])
+                answer_obj.save(
+                    update_fields=["selected_option", "answered_at"])
                 return JsonResponse({"message": "cleared"})
 
-            option = Option.objects.get(id=selected_opt_id,
-                                        question=question)
+            option = Option.objects.get(id=selected_opt_id, question=question)
 
             answer_obj, _ = ParticipantAnswer.objects.get_or_create(
                 participant=participant, question=question)
@@ -75,13 +76,13 @@ class SaveAnswerView(LoginRequiredMixin, View):
             return JsonResponse({"message": "saved"})
 
         except (
-            json.JSONDecodeError,
-            Participant.DoesNotExist,
-            Question.DoesNotExist,
-            Option.DoesNotExist,
-            ValidationError,
-            ValueError,
-            TypeError,
+                json.JSONDecodeError,
+                Participant.DoesNotExist,
+                Question.DoesNotExist,
+                Option.DoesNotExist,
+                ValidationError,
+                ValueError,
+                TypeError,
         ):
             return JsonResponse({"error": "Invalid request"}, status=400)
         except Exception:
@@ -97,11 +98,9 @@ class SubmitExamView(LoginRequiredMixin, View):
     def post(self, request: HttpRequest) -> JsonResponse:
         try:
             data = json.loads(request.body)
-            participant = (
-                Participant.objects.select_for_update()
-                .select_related("exam")
-                .get(uuid=data.get("participant_id"), user=request.user)
-            )
+            participant = (Participant.objects.select_for_update(
+            ).select_related("exam").get(uuid=data.get("participant_id"),
+                                         user=request.user))
 
             if participant.is_submitted:
                 return JsonResponse({"error": "Already submitted"}, status=400)
@@ -119,7 +118,8 @@ class SubmitExamView(LoginRequiredMixin, View):
                     return JsonResponse(
                         {
                             "error": "Time expired",
-                            "redirect_url": f"/exam/result/{participant.uuid}/",
+                            "redirect_url":
+                            f"/exam/result/{participant.uuid}/",
                         },
                         status=400,
                     )
@@ -127,10 +127,9 @@ class SubmitExamView(LoginRequiredMixin, View):
 
             answers = data.get("answers", {})
             answer_qs = list(
-                ParticipantAnswer.objects.select_for_update()
-                .filter(participant=participant)
-                .select_related("question", "selected_option")
-            )
+                ParticipantAnswer.objects.select_for_update().filter(
+                    participant=participant).select_related(
+                        "question", "selected_option"))
 
             option_ids = []
             for ans in answer_qs:
@@ -144,9 +143,7 @@ class SubmitExamView(LoginRequiredMixin, View):
             options_map = {
                 opt.id: opt
                 for opt in Option.objects.filter(
-                    id__in=option_ids,
-                    question__exam=participant.exam
-                )
+                    id__in=option_ids, question__exam=participant.exam)
             }
 
             attempted = 0
@@ -181,8 +178,7 @@ class SubmitExamView(LoginRequiredMixin, View):
 
             participant.is_submitted = True
             participant.submitted_at = now
-            participant.save(
-                update_fields=["is_submitted", "submitted_at"])
+            participant.save(update_fields=["is_submitted", "submitted_at"])
 
             participant.calculate_score(
                 prefetched_answers=answer_qs,
@@ -210,11 +206,14 @@ class SubmitExamView(LoginRequiredMixin, View):
                 "total": len(answer_qs),
             })
 
-        except (json.JSONDecodeError, Participant.DoesNotExist, ValidationError, ValueError, TypeError):
-            return JsonResponse({"error": "Invalid submission request"}, status=400)
+        except (json.JSONDecodeError, Participant.DoesNotExist,
+                ValidationError, ValueError, TypeError):
+            return JsonResponse({"error": "Invalid submission request"},
+                                status=400)
         except Exception:
             logger.exception("Unexpected error in SubmitExamView")
-            return JsonResponse({"error": "Submission failed. Please try again."}, status=400)
+            return JsonResponse(
+                {"error": "Submission failed. Please try again."}, status=400)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -225,20 +224,22 @@ class RecordWarningView(LoginRequiredMixin, View):
     def post(self, request: HttpRequest) -> JsonResponse:
         try:
             data = json.loads(request.body)
-            participant = (
-                Participant.objects.select_for_update()
-                .select_related("exam")
-                .get(uuid=data.get("participant_id"), user=request.user)
-            )
+            participant = (Participant.objects.select_for_update(
+            ).select_related("exam").get(uuid=data.get("participant_id"),
+                                         user=request.user))
 
             if participant.is_submitted:
                 return JsonResponse({
-                    "warning_count": participant.warning_count,
-                    "auto_submitted": True,
-                    "redirect_url": f"/exam/result/{participant.uuid}/",
+                    "warning_count":
+                    participant.warning_count,
+                    "auto_submitted":
+                    True,
+                    "redirect_url":
+                    f"/exam/result/{participant.uuid}/",
                 })
 
-            reason = str(data.get("reason") or "Suspicious activity detected.")[:200]
+            reason = str(
+                data.get("reason") or "Suspicious activity detected.")[:200]
             immediate = bool(data.get("immediate", False))
             now = timezone.now()
 
@@ -267,9 +268,12 @@ class RecordWarningView(LoginRequiredMixin, View):
                 participant.calculate_score()
                 messages.warning(request, f"Auto-submitted: {reason}")
                 return JsonResponse({
-                    "warning_count": participant.warning_count,
-                    "auto_submitted": True,
-                    "redirect_url": f"/exam/result/{participant.uuid}/",
+                    "warning_count":
+                    participant.warning_count,
+                    "auto_submitted":
+                    True,
+                    "redirect_url":
+                    f"/exam/result/{participant.uuid}/",
                 })
 
             participant.save(update_fields=["warning_count", "proctoring_log"])
@@ -278,11 +282,14 @@ class RecordWarningView(LoginRequiredMixin, View):
                 "auto_submitted": False,
             })
 
-        except (json.JSONDecodeError, Participant.DoesNotExist, ValidationError, ValueError, TypeError):
-            return JsonResponse({"error": "Invalid warning request"}, status=400)
+        except (json.JSONDecodeError, Participant.DoesNotExist,
+                ValidationError, ValueError, TypeError):
+            return JsonResponse({"error": "Invalid warning request"},
+                                status=400)
         except Exception:
             logger.exception("Unexpected error in RecordWarningView")
-            return JsonResponse({"error": "Could not record warning"}, status=400)
+            return JsonResponse({"error": "Could not record warning"},
+                                status=400)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -293,8 +300,7 @@ class GetQuestionView(LoginRequiredMixin, View):
         try:
             data = json.loads(request.body)
             participant = Participant.objects.select_related("exam").get(
-                uuid=data.get("participant_id"), user=request.user
-            )
+                uuid=data.get("participant_id"), user=request.user)
 
             now = timezone.now()
             err, _ = _validate_active_session(participant, now)
@@ -308,8 +314,7 @@ class GetQuestionView(LoginRequiredMixin, View):
             exam = participant.exam
 
             question = Question.objects.prefetch_related("options").get(
-                id=data.get("question_id"), exam=exam
-            )
+                id=data.get("question_id"), exam=exam)
 
             rng = random.Random(
                 f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{question.pk}"
@@ -318,23 +323,30 @@ class GetQuestionView(LoginRequiredMixin, View):
             rng.shuffle(options)
 
             return JsonResponse({
-                "id": question.pk,
-                "text": question.text,
-                "options": [{"id": opt.pk, "text": opt.text} for opt in options],
+                "id":
+                question.pk,
+                "text":
+                question.text,
+                "options": [{
+                    "id": opt.pk,
+                    "text": opt.text
+                } for opt in options],
             })
 
         except (
-            json.JSONDecodeError,
-            Participant.DoesNotExist,
-            Question.DoesNotExist,
-            ValidationError,
-            ValueError,
-            TypeError,
+                json.JSONDecodeError,
+                Participant.DoesNotExist,
+                Question.DoesNotExist,
+                ValidationError,
+                ValueError,
+                TypeError,
         ):
-            return JsonResponse({"error": "Invalid question request"}, status=400)
+            return JsonResponse({"error": "Invalid question request"},
+                                status=400)
         except Exception:
             logger.exception("Unexpected error in GetQuestionView")
-            return JsonResponse({"error": "Could not load question"}, status=400)
+            return JsonResponse({"error": "Could not load question"},
+                                status=400)
 
 
 @method_decorator(csrf_protect, name="dispatch")
@@ -345,29 +357,32 @@ class LeaveExamView(LoginRequiredMixin, View):
     def post(self, request: HttpRequest) -> JsonResponse:
         try:
             data = json.loads(request.body)
-            participant = (
-                Participant.objects.select_for_update()
-                .select_related("exam")
-                .get(uuid=data.get("participant_id"), user=request.user)
-            )
+            participant = (Participant.objects.select_for_update(
+            ).select_related("exam").get(uuid=data.get("participant_id"),
+                                         user=request.user))
 
             if participant.is_submitted:
                 return JsonResponse({
-                    "message": "already_submitted",
-                    "redirect_url": f"/exam/result/{participant.uuid}/",
+                    "message":
+                    "already_submitted",
+                    "redirect_url":
+                    f"/exam/result/{participant.uuid}/",
                 })
 
             now = timezone.now()
             log = list(participant.proctoring_log or [])
             log.append({
-                "reason": "Student chose to leave exam mid-session (session expired).",
+                "reason":
+                "Student chose to leave exam mid-session (session expired).",
                 "timestamp": now.isoformat(),
             })
 
             participant.proctoring_log = log
             participant.is_submitted = True
             participant.submitted_at = now
-            participant.save(update_fields=["proctoring_log", "is_submitted", "submitted_at"])
+            participant.save(update_fields=[
+                "proctoring_log", "is_submitted", "submitted_at"
+            ])
             participant.calculate_score()
 
             logger.warning(
@@ -381,12 +396,16 @@ class LeaveExamView(LoginRequiredMixin, View):
                 "You left the exam mid-session. Your exam session has expired and saved answers were submitted.",
             )
             return JsonResponse({
-                "message": "left",
-                "redirect_url": f"/exam/result/{participant.uuid}/",
+                "message":
+                "left",
+                "redirect_url":
+                f"/exam/result/{participant.uuid}/",
             })
 
-        except (json.JSONDecodeError, Participant.DoesNotExist, ValidationError, ValueError, TypeError):
+        except (json.JSONDecodeError, Participant.DoesNotExist,
+                ValidationError, ValueError, TypeError):
             return JsonResponse({"error": "Invalid leave request"}, status=400)
         except Exception:
             logger.exception("Unexpected error in LeaveExamView")
-            return JsonResponse({"error": "Could not expire exam session"}, status=400)
+            return JsonResponse({"error": "Could not expire exam session"},
+                                status=400)

@@ -1,10 +1,12 @@
 from datetime import timedelta
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db.models import Avg, Count, Max, Q, Sum
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.generic import DetailView, ListView
 from exam.models import Exam, Participant
 from exam.views.result import build_exam_result_context
+from home.models import User
 
 
 def _format_duration(started_at, submitted_at) -> str:
@@ -37,9 +39,18 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
     context_object_name = "submitted_exams"
     paginate_by = 10
 
+    def _get_target_user(self):
+        user = self.request.user
+        student_id = self.request.GET.get("student_id", "").strip()
+        is_admin = user.is_superuser or getattr(user, "role", "") == User.Role.ADMIN
+        if student_id and is_admin:
+            return get_object_or_404(User, pk=student_id)
+        return user
+
     def get_queryset(self):
+        self.target_user = self._get_target_user()
         qs = (
-            Participant.objects.filter(user=self.request.user, is_submitted=True)
+            Participant.objects.filter(user=self.target_user, is_submitted=True)
             .select_related("exam")
             .annotate(exam_question_count=Count("exam__questions", distinct=True))
             .order_by("-submitted_at")
@@ -52,6 +63,7 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)
         now = timezone.now()
+        target_user = getattr(self, "target_user", self._get_target_user())
 
         for item in context["submitted_exams"]:
             item.exam.question_count = item.exam_question_count
@@ -64,7 +76,7 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
             item.duration_taken = _format_duration(item.started_at, item.submitted_at)
 
         user_submissions = Participant.objects.filter(
-            user=self.request.user,
+            user=target_user,
             is_submitted=True,
         )
 
@@ -160,7 +172,7 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         # Active (in-progress) exam sessions that have not expired
         in_progress_qs = (
             Participant.objects.filter(
-                user=self.request.user,
+                user=target_user,
                 is_submitted=False,
                 exam__is_active=True,
             )
@@ -190,7 +202,7 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
             attempt_counts = {
                 row["exam_id"]: row["used"]
                 for row in Participant.objects.filter(
-                    user=self.request.user,
+                    user=target_user,
                     exam__in=available_exams,
                 )
                 .values("exam_id")
@@ -227,6 +239,8 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         context["trend_polyline"] = polyline_points
         context["trend_area"] = area_points
         context["search_query"] = self.request.GET.get("q", "").strip()
+        context["target_user"] = target_user
+        context["is_admin_viewing"] = target_user.pk != self.request.user.pk
 
         return context
 
@@ -241,8 +255,13 @@ class StudentExamDetailView(LoginRequiredMixin, DetailView):
     slug_url_kwarg = "participant_uuid"
 
     def get_queryset(self):
-        return Participant.objects.filter(user=self.request.user,
-                                          is_submitted=True).select_related("exam")
+        user = self.request.user
+        base_qs = Participant.objects.filter(is_submitted=True).select_related("exam", "user")
+        if user.is_superuser or getattr(user, "role", "") == User.Role.ADMIN:
+            return base_qs
+        if getattr(user, "role", "") == User.Role.TEACHER:
+            return base_qs.filter(Q(user=user) | Q(exam__created_by=user))
+        return base_qs.filter(user=user)
 
     def get_context_data(self, **kwargs):
         context = super().get_context_data(**kwargs)

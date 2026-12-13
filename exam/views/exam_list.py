@@ -25,8 +25,5 @@ class HomeView(ListView):
         return super().dispatch(request, *args, **kwargs)
 
     def get_queryset(self):
-        return (
-            Exam.objects.filter(is_active=True)
-            .annotate(question_count=Count("questions"))
-            .order_by("-created_at")
-        )
+        return (Exam.objects.filter(is_active=True).annotate(
+            question_count=Count("questions")).order_by("-created_at"))

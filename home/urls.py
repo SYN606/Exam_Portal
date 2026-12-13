@@ -28,7 +28,9 @@ urlpatterns = [
         name="reset-password",
     ),
     # Student Dashboard & Exam Tracking Routes
-    path("dashboard/", StudentDashboardView.as_view(), name="student-dashboard"),
+    path("dashboard/",
+         StudentDashboardView.as_view(),
+         name="student-dashboard"),
     path(
         "dashboard/<uuid:participant_uuid>/",
         StudentExamDetailView.as_view(),

@@ -5,43 +5,51 @@
 
 {% block content %}
 <section class="min-h-[calc(100vh-80px)] bg-gray-50/50 py-8 sm:py-12 px-4 flex items-center justify-center">
-  <div class="w-full max-w-5xl bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
+  <div
+    class="w-full max-w-5xl bg-white rounded-3xl shadow-xl border border-gray-100 overflow-hidden grid grid-cols-1 lg:grid-cols-12">
 
     <!-- LEFT ONBOARDING PANEL (Desktop) -->
-    <div class="hidden lg:flex lg:col-span-4 bg-gradient-to-br from-indigo-700 via-indigo-600 to-slate-900 p-8 text-white flex-col justify-between relative overflow-hidden">
-      <div class="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]"></div>
+    <div
+      class="hidden lg:flex lg:col-span-4 bg-gradient-to-br from-indigo-700 via-indigo-600 to-slate-900 p-8 text-white flex-col justify-between relative overflow-hidden">
+      <div
+        class="absolute inset-0 opacity-10 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:16px_16px]">
+      </div>
 
       <div class="relative z-10 space-y-4">
-        <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold text-indigo-100 border border-white/20">
+        <div
+          class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/15 text-xs font-semibold text-indigo-100 border border-white/20">
           <i class="fas fa-user-graduate"></i> Student Registration
         </div>
         <h1 class="text-3xl font-extrabold leading-tight">
           Start your exam journey today.
         </h1>
         <p class="text-sm text-indigo-100/90 leading-relaxed">
-          Create your free student account to take timed mock exams, track accuracy, and review step-by-step explanations.
+          Create your free student account to take timed mock exams, track accuracy, and review step-by-step
+          explanations.
         </p>
       </div>
 
       <div class="relative z-10 space-y-3 text-xs text-indigo-100">
         <div class="flex items-center gap-3">
-          <span class="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center"><i class="fas fa-check-double"></i></span>
+          <span class="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center"><i
+              class="fas fa-check-double"></i></span>
           <span>Instant grading &amp; detailed reviews</span>
         </div>
         <div class="flex items-center gap-3">
-          <span class="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center"><i class="fas fa-history"></i></span>
+          <span class="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center"><i
+              class="fas fa-history"></i></span>
           <span>Full exam history &amp; KPI dashboard</span>
         </div>
         <div class="flex items-center gap-3">
-          <span class="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center"><i class="fas fa-key"></i></span>
+          <span class="h-7 w-7 rounded-lg bg-white/15 flex items-center justify-center"><i
+              class="fas fa-key"></i></span>
           <span>Security question account recovery</span>
         </div>
       </div>
     </div>
 
     <!-- RIGHT REGISTRATION FORM -->
-    <div class="lg:col-span-8 p-6 sm:p-10"
-         x-data="{
+    <div class="lg:col-span-8 p-6 sm:p-10" x-data="{
             p1: '',
             p2: '',
             showP1: false,
@@ -53,7 +61,8 @@
          }">
 
       <div class="text-center lg:text-left">
-        <span class="lg:hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-semibold mb-3">
+        <span
+          class="lg:hidden inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-indigo-50 text-indigo-600 text-xs font-semibold mb-3">
           <i class="fas fa-user-graduate"></i> Student Registration
         </span>
         <h2 class="text-2xl sm:text-3xl font-extrabold text-gray-900">
@@ -70,7 +79,8 @@
         <!-- Username & Email -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label for="id_reg_username" class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+            <label for="id_reg_username"
+              class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
               Username <span class="text-rose-500">*</span>
             </label>
             <div class="relative">
@@ -103,7 +113,8 @@
         <!-- Security Question & Answer -->
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>
-            <label for="id_security_question" class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+            <label for="id_security_question"
+              class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
               Security Question <span class="text-rose-500">*</span>
             </label>
             <select id="id_security_question" name="security_question"
@@ -121,14 +132,16 @@
           </div>
 
           <div>
-            <label for="id_security_answer" class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
+            <label for="id_security_answer"
+              class="block text-xs font-semibold text-gray-700 uppercase tracking-wider mb-1.5">
               Security Answer <span class="text-rose-500">*</span>
             </label>
             <div class="relative">
               <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-gray-400 pointer-events-none">
                 <i class="fas fa-shield-alt text-sm"></i>
               </span>
-              <input id="id_security_answer" type="text" name="security_answer" value="{{ form_data.security_answer|default:'' }}"
+              <input id="id_security_answer" type="text" name="security_answer"
+                value="{{ form_data.security_answer|default:'' }}"
                 class="w-full pl-10 pr-4 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 outline-none transition"
                 placeholder="Your recovery answer" required>
             </div>
@@ -149,8 +162,7 @@
                 autocomplete="new-password"
                 class="w-full pl-10 pr-11 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 outline-none transition"
                 placeholder="Create password" required>
-              <button type="button" @click="showP1 = !showP1"
-                :aria-label="showP1 ? 'Hide password' : 'Show password'"
+              <button type="button" @click="showP1 = !showP1" :aria-label="showP1 ? 'Hide password' : 'Show password'"
                 class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none">
                 <i class="fas text-sm" :class="showP1 ? 'fa-eye-slash' : 'fa-eye'"></i>
               </button>
@@ -169,8 +181,7 @@
                 autocomplete="new-password"
                 class="w-full pl-10 pr-11 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm text-gray-900 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-600 outline-none transition"
                 placeholder="Confirm password" required>
-              <button type="button" @click="showP2 = !showP2"
-                :aria-label="showP2 ? 'Hide password' : 'Show password'"
+              <button type="button" @click="showP2 = !showP2" :aria-label="showP2 ? 'Hide password' : 'Show password'"
                 class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-gray-400 hover:text-gray-600 focus:outline-none">
                 <i class="fas text-sm" :class="showP2 ? 'fa-eye-slash' : 'fa-eye'"></i>
               </button>
@@ -180,13 +191,16 @@
 
         <!-- Live Password Hints -->
         <div class="flex flex-wrap items-center gap-3 text-xs pt-1">
-          <span :class="hasMinLen ? 'text-emerald-600' : 'text-gray-400'" class="inline-flex items-center gap-1 transition">
+          <span :class="hasMinLen ? 'text-emerald-600' : 'text-gray-400'"
+            class="inline-flex items-center gap-1 transition">
             <i class="fas" :class="hasMinLen ? 'fa-check-circle' : 'fa-circle'"></i> 8+ characters
           </span>
-          <span :class="hasLetterAndNum ? 'text-emerald-600' : 'text-gray-400'" class="inline-flex items-center gap-1 transition">
+          <span :class="hasLetterAndNum ? 'text-emerald-600' : 'text-gray-400'"
+            class="inline-flex items-center gap-1 transition">
             <i class="fas" :class="hasLetterAndNum ? 'fa-check-circle' : 'fa-circle'"></i> Letters &amp; numbers
           </span>
-          <span x-show="p2.length > 0" x-cloak :class="passwordsMatch ? 'text-emerald-600' : 'text-rose-500'" class="inline-flex items-center gap-1 transition">
+          <span x-show="p2.length > 0" x-cloak :class="passwordsMatch ? 'text-emerald-600' : 'text-rose-500'"
+            class="inline-flex items-center gap-1 transition">
             <i class="fas" :class="passwordsMatch ? 'fa-check-circle' : 'fa-times-circle'"></i>
             <span x-text="passwordsMatch ? 'Passwords match' : 'Passwords do not match'"></span>
           </span>

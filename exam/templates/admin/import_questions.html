@@ -5,9 +5,11 @@
 <div class="px-4 lg:px-12 py-3 text-xs text-base-500 dark:text-base-400 flex items-center gap-2">
   <a href="{% url 'admin:index' %}" class="hover:text-primary-600">{% translate 'Home' %}</a>
   <span>/</span>
-  <a href="{% url 'admin:app_list' app_label=opts.app_label %}" class="hover:text-primary-600">{{ opts.app_config.verbose_name }}</a>
+  <a href="{% url 'admin:app_list' app_label=opts.app_label %}" class="hover:text-primary-600">{{
+    opts.app_config.verbose_name }}</a>
   <span>/</span>
-  <a href="{% url opts|admin_urlname:'changelist' %}" class="hover:text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a>
+  <a href="{% url opts|admin_urlname:'changelist' %}" class="hover:text-primary-600">{{
+    opts.verbose_name_plural|capfirst }}</a>
   <span>/</span>
   <span class="text-base-900 dark:text-base-100 font-medium">{% translate 'Import CSV' %}</span>
 </div>
@@ -15,7 +17,8 @@
 
 {% block content %}
 <div class="max-w-2xl mx-auto">
-  <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+  <div
+    class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
     <div class="border-b border-base-200 dark:border-base-800 px-6 py-4 flex items-center gap-2.5">
       <span class="material-symbols-outlined text-primary-600 text-xl">upload_file</span>
       <h2 class="text-base font-semibold text-base-900 dark:text-base-100">
@@ -36,10 +39,10 @@
             Target Exam <span class="text-red-500">*</span>
           </label>
           <select name="exam_id" id="exam_id" required
-                  class="w-full rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-3 py-2 text-sm text-base-900 dark:text-base-100 focus:border-primary-500 focus:outline-none">
+            class="w-full rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-3 py-2 text-sm text-base-900 dark:text-base-100 focus:border-primary-500 focus:outline-none">
             <option value="" disabled selected>-- Select an Exam --</option>
             {% for exam in exams %}
-              <option value="{{ exam.id }}">{{ exam.title }}</option>
+            <option value="{{ exam.id }}">{{ exam.title }}</option>
             {% endfor %}
           </select>
         </div>
@@ -49,17 +52,19 @@
             CSV Document <span class="text-red-500">*</span>
           </label>
           <input type="file" name="csv_file" id="csv_file" accept=".csv" required
-                 class="block w-full text-sm text-base-700 dark:text-base-200 file:mr-4 file:rounded-default file:border-0 file:bg-primary-50 dark:file:bg-primary-950 file:px-4 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:text-primary-300 hover:file:bg-primary-100">
+            class="block w-full text-sm text-base-700 dark:text-base-200 file:mr-4 file:rounded-default file:border-0 file:bg-primary-50 dark:file:bg-primary-950 file:px-4 file:py-2 file:text-sm file:font-medium file:text-primary-700 dark:file:text-primary-300 hover:file:bg-primary-100">
         </div>
 
-        <div class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-2.5">
+        <div
+          class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-2.5">
           <div class="flex items-center justify-between gap-2">
-            <div class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
+            <div
+              class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
               <span class="material-symbols-outlined text-base">info</span>
               Expected CSV Format
             </div>
             <a href="{% url 'admin:import_questions_csv_sample' %}"
-               class="inline-flex items-center gap-1 rounded-default border border-primary-300 dark:border-primary-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-950 transition">
+              class="inline-flex items-center gap-1 rounded-default border border-primary-300 dark:border-primary-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-950 transition">
               <span class="material-symbols-outlined text-sm">download</span>
               Download Sample CSV
             </a>
@@ -67,25 +72,28 @@
           <p class="text-xs text-base-600 dark:text-base-400">
             Required headers (case-insensitive):
           </p>
-          <code class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-900 dark:text-base-100">
+          <code
+            class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-900 dark:text-base-100">
             question,option_a,option_b,option_c,option_d,correct_option
           </code>
           <p class="text-xs text-base-600 dark:text-base-400">
-            Optional headers: <code class="font-mono font-semibold">explanation</code>, <code class="font-mono font-semibold">order</code>
+            Optional headers: <code class="font-mono font-semibold">explanation</code>, <code
+              class="font-mono font-semibold">order</code>
           </p>
           <p class="text-xs text-base-600 dark:text-base-400">Example row:</p>
-          <code class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-600 dark:text-base-300">
+          <code
+            class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-600 dark:text-base-300">
             "What is 2+2?",1,2,3,4,D,"Adding 2 and 2 equals 4.",1
           </code>
         </div>
 
         <div class="flex items-center justify-end gap-3 pt-2 border-t border-base-200 dark:border-base-800">
           <a href="{% url opts|admin_urlname:'changelist' %}"
-             class="rounded-default border border-base-300 dark:border-base-700 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+            class="rounded-default border border-base-300 dark:border-base-700 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
             Cancel
           </a>
           <button type="submit"
-                  class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition">
+            class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition">
             <span class="material-symbols-outlined text-base">publish</span>
             Process &amp; Import
           </button>

@@ -39,7 +39,8 @@
 
     <!-- UNREAD SUPPORT MESSAGES ALERT -->
     {% if unread_messages_count %}
-    <div class="rounded-default border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-base-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+    <div
+        class="rounded-default border border-amber-200 dark:border-amber-700 bg-amber-50 dark:bg-base-800 px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-3 text-sm text-amber-800 dark:text-amber-200">
             <span class="material-symbols-outlined text-xl">mark_email_unread</span>
             <span>
@@ -111,10 +112,10 @@
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.attempt_count }}</td>
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
                                 {% if exam.avg_score is not None %}
-                                    {{ exam.avg_score|floatformat:2 }}
-                                    {% if exam.avg_percentage is not None %}
-                                        <span class="text-xs text-base-500 dark:text-base-400">({{ exam.avg_percentage }}%)</span>
-                                    {% endif %}
+                                {{ exam.avg_score|floatformat:2 }}
+                                {% if exam.avg_percentage is not None %}
+                                <span class="text-xs text-base-500 dark:text-base-400">({{ exam.avg_percentage }}%)</span>
+                                {% endif %}
                                 {% else %}--{% endif %}
                             </td>
                             <td class="px-5 py-3 text-right">
@@ -158,23 +159,32 @@
                             <th class="px-5 py-3 font-medium">Student</th>
                             <th class="px-5 py-3 font-medium">Exam</th>
                             <th class="px-5 py-3 font-medium">Score</th>
-                            <th class="px-5 py-3 font-medium">Submitted</th>
+                            <th class="px-5 py-3 font-medium text-right">Details</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for sub in recent_submissions %}
                         <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                {{ sub.user.username }}
+                                <a href="{% url 'home:student-dashboard' %}?student_id={{ sub.user_id }}"
+                                    class="hover:text-primary-600">
+                                    {{ sub.user.username }}
+                                </a>
                             </td>
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">
-                                {{ sub.exam.title }}
+                                <a href="{% url 'admin:exam_participant_change' sub.pk %}"
+                                    class="hover:text-primary-600">
+                                    {{ sub.exam.title }}
+                                </a>
                             </td>
                             <td class="px-5 py-3 font-semibold text-primary-600 dark:text-primary-400">
                                 {{ sub.score }}
                             </td>
-                            <td class="px-5 py-3 text-xs text-base-500 dark:text-base-400">
-                                {{ sub.submitted_at|date:"M d, H:i" }}
+                            <td class="px-5 py-3 text-right text-xs">
+                                <a href="{% url 'admin:exam_participant_inspect' sub.pk %}"
+                                    class="font-medium text-primary-600 hover:underline">
+                                    Inspect
+                                </a>
                             </td>
                         </tr>
                         {% empty %}
@@ -219,13 +229,15 @@
                         {% for session in active_sessions %}
                         <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                <a href="{% url 'admin:exam_participant_change' session.pk %}" class="hover:text-primary-600">
+                                <a href="{% url 'admin:exam_participant_change' session.pk %}"
+                                    class="hover:text-primary-600">
                                     {{ session.user.username }}
                                 </a>
                             </td>
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ session.exam.title }}</td>
                             <td class="px-5 py-3">
-                                <span class="px-2 py-0.5 rounded text-xs font-semibold {% if session.warning_count > 0 %}bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200{% else %}bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300{% endif %}">
+                                <span
+                                    class="px-2 py-0.5 rounded text-xs font-semibold {% if session.warning_count > 0 %}bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200{% else %}bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300{% endif %}">
                                     {{ session.warning_count }}
                                 </span>
                             </td>
@@ -272,17 +284,19 @@
                         {% for flagged in flagged_attempts %}
                         <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                <a href="{% url 'admin:exam_participant_change' flagged.pk %}" class="hover:text-primary-600">
+                                <a href="{% url 'admin:exam_participant_change' flagged.pk %}"
+                                    class="hover:text-primary-600">
                                     {{ flagged.user.username }}
                                 </a>
                             </td>
                             <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ flagged.exam.title }}</td>
-                            <td class="px-5 py-3 font-bold text-red-600 dark:text-red-400">{{ flagged.warning_count }}</td>
+                            <td class="px-5 py-3 font-bold text-red-600 dark:text-red-400">{{ flagged.warning_count }}
+                            </td>
                             <td class="px-5 py-3 text-xs">
                                 {% if flagged.is_submitted %}
-                                    <span class="text-emerald-600 dark:text-emerald-400 font-medium">Submitted</span>
+                                <span class="text-emerald-600 dark:text-emerald-400 font-medium">Submitted</span>
                                 {% else %}
-                                    <span class="text-amber-600 dark:text-amber-400 font-medium">In Progress</span>
+                                <span class="text-amber-600 dark:text-amber-400 font-medium">In Progress</span>
                                 {% endif %}
                             </td>
                         </tr>

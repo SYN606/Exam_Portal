@@ -1,0 +1,179 @@
+{% extends "admin/base_site.html" %}
+{% load i18n %}
+
+{% block title %}Inspect Attempt: {{ participant.user.username }} — {{ participant.exam.title }}{% endblock %}
+
+{% block content %}
+<div class="flex flex-col gap-6" x-data="{ filter: 'all' }">
+
+    <!-- HEADER ACTIONS -->
+    <div class="flex flex-wrap items-center justify-between gap-4">
+        <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-base-500 dark:text-base-400">
+                Attempt #{{ participant.attempt_number }} &bull; {{ participant.exam.title }}
+            </p>
+            <h1 class="text-2xl font-bold text-base-900 dark:text-base-100 mt-1">
+                {{ participant.user.username }}
+                <span class="text-sm font-normal text-base-500 dark:text-base-400">({{ participant.user.email|default:"No email" }})</span>
+            </h1>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{% url 'admin:exam_participant_changelist' %}"
+                class="inline-flex items-center gap-1.5 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-3.5 py-2 text-xs font-semibold text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+                <span class="material-symbols-outlined text-sm">arrow_back</span>
+                All Submissions
+            </a>
+            <a href="{% url 'admin:exam_participant_change' participant.pk %}"
+                class="inline-flex items-center gap-1.5 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-3.5 py-2 text-xs font-semibold text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+                <span class="material-symbols-outlined text-sm">edit</span>
+                Attempt Record
+            </a>
+            <a href="{% url 'home:student-dashboard' %}?student_id={{ participant.user_id }}"
+                class="inline-flex items-center gap-1.5 rounded-default bg-primary-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-primary-700 transition">
+                <span class="material-symbols-outlined text-sm">dashboard</span>
+                Student Dashboard
+            </a>
+        </div>
+    </div>
+
+    <!-- SUMMARY METRIC CARDS -->
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-4 shadow-xs">
+            <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">Score</p>
+            <p class="mt-2 text-2xl font-bold text-primary-600 dark:text-primary-400">
+                {{ participant.score }} <span class="text-sm font-normal text-base-500">/ {{ participant.attempt_total_marks }}</span>
+            </p>
+        </div>
+
+        <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-4 shadow-xs">
+            <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">Answers (C / W / S)</p>
+            <p class="mt-2 text-xl font-bold text-base-900 dark:text-base-100">
+                <span class="text-emerald-600 dark:text-emerald-400">{{ participant.total_correct }}</span> /
+                <span class="text-red-600 dark:text-red-400">{{ participant.total_wrong }}</span> /
+                <span class="text-amber-600 dark:text-amber-400">{{ participant.total_unanswered }}</span>
+            </p>
+        </div>
+
+        <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-4 shadow-xs">
+            <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">Proctoring Warnings</p>
+            <p class="mt-2 text-2xl font-bold {% if participant.warning_count > 0 %}text-red-600 dark:text-red-400{% else %}text-emerald-600 dark:text-emerald-400{% endif %}">
+                {{ participant.warning_count }}
+            </p>
+        </div>
+
+        <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-4 shadow-xs">
+            <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">Status</p>
+            <p class="mt-2 text-lg font-bold {% if participant.is_submitted %}text-emerald-600 dark:text-emerald-400{% else %}text-amber-600 dark:text-amber-400{% endif %}">
+                {% if participant.is_submitted %}Submitted{% else %}In Progress{% endif %}
+            </p>
+            <p class="text-xs text-base-500 dark:text-base-400 mt-0.5">
+                {% if participant.submitted_at %}{{ participant.submitted_at|date:"M d, Y H:i" }}{% else %}Started {{ participant.started_at|date:"M d, Y H:i" }}{% endif %}
+            </p>
+        </div>
+    </div>
+
+    <!-- PROCTORING TIMELINE -->
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+        <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
+                <span class="material-symbols-outlined text-lg text-amber-500">shield</span>
+                Proctoring Timeline
+            </h2>
+            <span class="text-xs text-base-500 dark:text-base-400">{{ proctoring_entries|length }} event{{ proctoring_entries|length|pluralize }}</span>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
+                    <tr>
+                        <th class="px-5 py-3 font-medium">#</th>
+                        <th class="px-5 py-3 font-medium">Timestamp</th>
+                        <th class="px-5 py-3 font-medium">Reason</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-base-200 dark:divide-base-800">
+                    {% for entry in proctoring_entries %}
+                    <tr class="hover:bg-base-50 dark:hover:bg-base-800">
+                        <td class="px-5 py-3 font-semibold text-base-700 dark:text-base-300">#{{ forloop.counter }}</td>
+                        <td class="px-5 py-3 text-xs text-base-500 dark:text-base-400 whitespace-nowrap">{{ entry.timestamp }}</td>
+                        <td class="px-5 py-3 text-base-900 dark:text-base-100">{{ entry.reason }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="3" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                            No proctoring warnings recorded for this attempt.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <!-- ANSWER BREAKDOWN (WHO ANSWERED WHAT) -->
+    <div class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+        <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
+                <span class="material-symbols-outlined text-lg text-primary-600">fact_check</span>
+                Answer Breakdown ({{ answer_rows|length }} Question{{ answer_rows|length|pluralize }})
+            </h2>
+
+            <div class="flex flex-wrap items-center gap-1.5 text-xs font-medium">
+                <button type="button" @click="filter = 'all'"
+                    :class="filter === 'all' ? 'bg-primary-600 text-white' : 'bg-base-100 dark:bg-base-800 text-base-700 dark:text-base-300'"
+                    class="px-3 py-1.5 rounded-default transition">All</button>
+                <button type="button" @click="filter = 'correct'"
+                    :class="filter === 'correct' ? 'bg-emerald-600 text-white' : 'bg-base-100 dark:bg-base-800 text-base-700 dark:text-base-300'"
+                    class="px-3 py-1.5 rounded-default transition">Correct ({{ participant.total_correct }})</button>
+                <button type="button" @click="filter = 'wrong'"
+                    :class="filter === 'wrong' ? 'bg-red-600 text-white' : 'bg-base-100 dark:bg-base-800 text-base-700 dark:text-base-300'"
+                    class="px-3 py-1.5 rounded-default transition">Wrong ({{ participant.total_wrong }})</button>
+                <button type="button" @click="filter = 'skipped'"
+                    :class="filter === 'skipped' ? 'bg-amber-600 text-white' : 'bg-base-100 dark:bg-base-800 text-base-700 dark:text-base-300'"
+                    class="px-3 py-1.5 rounded-default transition">Skipped ({{ participant.total_unanswered }})</button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
+                    <tr>
+                        <th class="px-5 py-3 font-medium">#</th>
+                        <th class="px-5 py-3 font-medium">Question</th>
+                        <th class="px-5 py-3 font-medium">Student Answer</th>
+                        <th class="px-5 py-3 font-medium">Correct Answer</th>
+                        <th class="px-5 py-3 font-medium">Result</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-base-200 dark:divide-base-800">
+                    {% for row in answer_rows %}
+                    <tr x-show="filter === 'all' || filter === '{{ row.status_key }}'"
+                        class="hover:bg-base-50 dark:hover:bg-base-800">
+                        <td class="px-5 py-3 font-semibold text-base-600 dark:text-base-400">{{ row.index }}</td>
+                        <td class="px-5 py-3 text-base-900 dark:text-base-100 max-w-md">{{ row.question_text }}</td>
+                        <td class="px-5 py-3 text-base-700 dark:text-base-300">{{ row.selected_text }}</td>
+                        <td class="px-5 py-3 text-base-700 dark:text-base-300">{{ row.correct_text }}</td>
+                        <td class="px-5 py-3 font-semibold whitespace-nowrap">
+                            {% if row.status_key == 'correct' %}
+                            <span class="px-2.5 py-1 rounded text-xs bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200">Correct</span>
+                            {% elif row.status_key == 'wrong' %}
+                            <span class="px-2.5 py-1 rounded text-xs bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200">Wrong</span>
+                            {% else %}
+                            <span class="px-2.5 py-1 rounded text-xs bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200">Skipped</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="5" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                            No question records found for this attempt.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+{% endblock %}

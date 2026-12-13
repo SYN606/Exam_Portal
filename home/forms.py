@@ -168,6 +168,7 @@ class ResetPasswordStep2Form(forms.Form):
 
 
 class ContactForm(forms.ModelForm):
+
     class Meta:
         model = ContactMessage
         fields = ["name", "email", "category", "message"]
@@ -181,5 +182,6 @@ class ContactForm(forms.ModelForm):
     def clean_message(self):
         message = self.cleaned_data.get("message", "").strip()
         if len(message) < 5:
-            raise forms.ValidationError("Message must be at least 5 characters.")
+            raise forms.ValidationError(
+                "Message must be at least 5 characters.")
         return message

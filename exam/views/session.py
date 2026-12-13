@@ -20,7 +20,8 @@ class StartExamView(LoginRequiredMixin, View):
     def get(self, request: HttpRequest, exam_uuid: UUID) -> HttpResponse:
         exam = get_object_or_404(Exam, uuid=exam_uuid)
         if not exam.is_active:
-            messages.warning(request, f'"{exam.title}" is currently unavailable.')
+            messages.warning(request,
+                             f'"{exam.title}" is currently unavailable.')
             return redirect("exam:exam_list")
         now = timezone.now()
 
@@ -31,19 +32,14 @@ class StartExamView(LoginRequiredMixin, View):
             return render(request, "exam/ended.html", {"exam": exam})
 
         # Resume any in-progress attempt first
-        participant = (
-            Participant.objects.filter(
-                user=request.user, exam=exam, is_submitted=False
-            )
-            .order_by("-attempt_number")
-            .first()
-        )
+        participant = (Participant.objects.filter(
+            user=request.user, exam=exam,
+            is_submitted=False).order_by("-attempt_number").first())
         created = False
 
         if participant is None:
             submitted_count = Participant.objects.filter(
-                user=request.user, exam=exam, is_submitted=True
-            ).count()
+                user=request.user, exam=exam, is_submitted=True).count()
 
             if exam.max_attempts is not None and submitted_count >= exam.max_attempts:
                 return render(
@@ -68,8 +64,7 @@ class StartExamView(LoginRequiredMixin, View):
             participant.save(update_fields=["started_at"])
 
         all_questions = list(
-            Question.objects.filter(exam=exam).prefetch_related("options")
-        )
+            Question.objects.filter(exam=exam).prefetch_related("options"))
 
         # Deterministically shuffle question IDs per participant
         rng = random.Random(
@@ -77,15 +72,13 @@ class StartExamView(LoginRequiredMixin, View):
         )
 
         existing_q_ids = list(
-            ParticipantAnswer.objects.filter(participant=participant).values_list(
-                "question_id", flat=True
-            )
-        )
+            ParticipantAnswer.objects.filter(
+                participant=participant).values_list("question_id", flat=True))
 
         if created or not existing_q_ids:
             rng.shuffle(all_questions)
             if exam.questions_to_serve and exam.questions_to_serve > 0:
-                questions = all_questions[: exam.questions_to_serve]
+                questions = all_questions[:exam.questions_to_serve]
             else:
                 questions = all_questions
 
@@ -110,19 +103,21 @@ class StartExamView(LoginRequiredMixin, View):
             participant.save(update_fields=["is_submitted", "submitted_at"])
             participant.calculate_score()
 
-            messages.error(request, "Time is up! Your exam has been submitted.")
-            return redirect("exam:result_page", participant_uuid=participant.uuid)
+            messages.error(request,
+                           "Time is up! Your exam has been submitted.")
+            return redirect("exam:result_page",
+                            participant_uuid=participant.uuid)
 
         saved_answers = dict(
             ParticipantAnswer.objects.filter(
-                participant=participant, selected_option__isnull=False
-            ).values_list("question_id", "selected_option_id")
-        )
+                participant=participant,
+                selected_option__isnull=False).values_list(
+                    "question_id", "selected_option_id"))
 
-        question_ids = [
-            {"id": q.pk, "order": idx}
-            for idx, q in enumerate(questions, start=1)
-        ]
+        question_ids = [{
+            "id": q.pk,
+            "order": idx
+        } for idx, q in enumerate(questions, start=1)]
 
         initial_question = None
         if questions:
@@ -135,7 +130,10 @@ class StartExamView(LoginRequiredMixin, View):
             initial_question = {
                 "id": first_q.pk,
                 "text": first_q.text,
-                "options": [{"id": opt.pk, "text": opt.text} for opt in options],
+                "options": [{
+                    "id": opt.pk,
+                    "text": opt.text
+                } for opt in options],
             }
 
         return render(

@@ -385,4 +385,26 @@ class StudentDashboardTests(TestCase):
         self.assertEqual(resp_miss.status_code, 200)
         self.assertContains(resp_miss, "No matching exams found")
 
+    def test_admin_can_view_student_dashboard_and_exam_detail(self):
+        """Admins can inspect any student's dashboard via ?student_id= and view their exam detail."""
+        User.objects.create_superuser(
+            username="dash_admin",
+            email="dash_admin@example.com",
+            password="ComplexPass123!@#",
+        )
+        self.client.login(username="dash_admin", password="ComplexPass123!@#")
+
+        dash_resp = self.client.get(f"{reverse('home:student-dashboard')}?student_id={self.student.pk}")
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, "Inspecting dashboard for")
+        self.assertContains(dash_resp, "dashboard_student")
+        self.assertContains(dash_resp, "Science Assessment")
+
+        detail_resp = self.client.get(
+            reverse("home:exam-detail", kwargs={"participant_uuid": self.participant.uuid})
+        )
+        self.assertEqual(detail_resp.status_code, 200)
+        self.assertContains(detail_resp, "What is H2O?")
+        self.assertContains(detail_resp, "Student: dashboard_student")
+
 

@@ -7,7 +7,10 @@ User = get_user_model()
 
 
 class Exam(models.Model):
-    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    uuid = models.UUIDField(default=uuid.uuid4,
+                            unique=True,
+                            editable=False,
+                            db_index=True)
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     duration = models.PositiveIntegerField(help_text="Duration in minutes")
@@ -16,13 +19,15 @@ class Exam(models.Model):
     questions_to_serve = models.PositiveIntegerField(
         null=True,
         blank=True,
-        help_text="Number of random questions to serve per attempt (leave blank for all questions).",
+        help_text=
+        "Number of random questions to serve per attempt (leave blank for all questions).",
     )
     max_attempts = models.PositiveIntegerField(
         default=1,
         null=True,
         blank=True,
-        help_text="Maximum attempts allowed per student (leave blank for unlimited attempts).",
+        help_text=
+        "Maximum attempts allowed per student (leave blank for unlimited attempts).",
     )
 
     created_by = models.ForeignKey(
@@ -93,7 +98,10 @@ class Option(models.Model):
 
 
 class Participant(models.Model):
-    uuid = models.UUIDField(default=uuid.uuid4, unique=True, editable=False, db_index=True)
+    uuid = models.UUIDField(default=uuid.uuid4,
+                            unique=True,
+                            editable=False,
+                            db_index=True)
     user = models.ForeignKey(User,
                              on_delete=models.CASCADE,
                              related_name="participants")
@@ -149,7 +157,8 @@ class Participant(models.Model):
         else:
             all_questions_count = self.exam.questions.count()
         answered_q_ids = {
-            ans.question_id for ans in answers if ans.selected_option_id is not None
+            ans.question_id
+            for ans in answers if ans.selected_option_id is not None
         }
 
         for answer in answers:
@@ -163,8 +172,10 @@ class Participant(models.Model):
         self.total_correct = correct
         self.total_wrong = wrong
         self.total_unanswered = unanswered
-        self.score = max(0.0, round((correct * self.exam.marks_per_question) - (
-            wrong * self.exam.negative_marks), 2))
+        self.score = max(
+            0.0,
+            round((correct * self.exam.marks_per_question) -
+                  (wrong * self.exam.negative_marks), 2))
         self.save(update_fields=[
             "total_correct", "total_wrong", "total_unanswered", "score"
         ])

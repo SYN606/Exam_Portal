@@ -6,6 +6,8 @@ from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, Permission
 from django.db.models import Avg, Count, Q
 from django.template.loader import render_to_string
+from django.urls import reverse
+from django.utils.html import format_html
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
 from unfold.admin import ModelAdmin
@@ -119,6 +121,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         'email',
         'role_badge',
         'exam_stats_display',
+        'dashboard_link',
         'is_staff',
         'is_active',
         'date_joined',
@@ -153,6 +156,11 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         if avg_score is not None:
             return f"{completed} exam{'s' if completed != 1 else ''} (avg {avg_score:.1f})"
         return f"{completed} exam{'s' if completed != 1 else ''}"
+
+    @admin.display(description=_("Dashboard"))
+    def dashboard_link(self, obj: User) -> str:
+        url = f"{reverse('home:student-dashboard')}?student_id={obj.pk}"
+        return format_html('<a href="{}" style="font-weight:600;">View Dashboard</a>', url)
 
     @admin.action(description="Clear security recovery question & answer")
     def clear_security_recovery(self, request, queryset):

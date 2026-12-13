@@ -1,4 +1,5 @@
 ﻿{% extends "base.html" %}
+{% load static %}
 
 {% block navbar %}
 <!-- Navbar hidden for exam mode -->
@@ -13,40 +14,54 @@
 {% endblock %}
 
 {% block extra_head %}
-<style>
-  @media print {
-    body { display: none !important; }
-  }
-</style>
+<link rel="stylesheet" href="{% static 'css/exam_page.css' %}" />
 {% endblock %}
 
 {% block content %}
-<div class="min-h-screen bg-gray-100 px-3 sm:px-4 py-4 sm:py-6 pb-24 lg:pb-6 select-none"
-     hx-boost="false"
-     x-data="examApp()"
-     x-init="init()"
-     @keydown.window="handleKeydown($event)">
+<div id="exam-app-root"
+    class="min-h-screen bg-gray-100 px-3 sm:px-4 py-4 sm:py-6 pb-24 lg:pb-6 select-none"
+    data-participant-id="{{ participant_id }}"
+    data-csrf-token="{{ csrf_token }}"
+    data-remaining-seconds="{{ remaining_seconds }}"
+    data-initial-warning-count="{{ initial_warning_count|default:0 }}"
+    data-initial-question="{{ initial_question_json }}"
+    data-saved-answers="{{ saved_answers }}"
+    data-question-ids="{{ question_ids_json }}"
+    data-url-get-question="{% url 'exam:get_question' %}"
+    data-url-save-answer="{% url 'exam:save_answer' %}"
+    data-url-leave="{% url 'exam:leave_exam' %}"
+    data-url-submit="{% url 'exam:submit_exam' %}"
+    data-url-warning="{% url 'exam:record_warning' %}"
+    data-url-result="{% url 'exam:result_page' participant_uuid=participant_id %}"
+    hx-boost="false"
+    x-data="examApp()" x-init="init()" @keydown.window="handleKeydown($event)">
 
     <!-- FULLSCREEN GATE OVERLAY -->
     <div x-show="!fullscreenActive && !isSubmitting && !showWarningModal" x-cloak
-         class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/90 backdrop-blur-md px-4">
-        <div class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-7 text-center border border-indigo-200 dark:border-indigo-900 space-y-5">
-            <div class="w-16 h-16 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center mx-auto text-2xl">
+        class="fixed inset-0 z-50 flex items-center justify-center bg-gray-950/90 backdrop-blur-md px-4">
+        <div
+            class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-7 text-center border border-indigo-200 dark:border-indigo-900 space-y-5">
+            <div
+                class="w-16 h-16 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center mx-auto text-2xl">
                 <i class="fas fa-expand"></i>
             </div>
             <div class="space-y-2">
                 <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100">Fullscreen Proctored Mode</h3>
                 <p class="text-sm text-gray-500 dark:text-gray-400 leading-relaxed">
-                    This exam requires fullscreen mode. Exiting fullscreen, switching tabs, or opening developer tools will be recorded as a warning.
+                    This exam requires fullscreen mode. Exiting fullscreen, switching tabs, or opening developer tools
+                    will be recorded as a warning.
                 </p>
                 <p x-show="fullscreenError" x-cloak x-text="fullscreenError"
-                    class="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-3 py-2 rounded-lg"></p>
+                    class="text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 px-3 py-2 rounded-lg">
+                </p>
             </div>
             <div class="flex flex-col gap-2.5">
                 <button type="button" @click="enterFullscreen()"
                     class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-semibold py-3 rounded-xl transition shadow-md flex items-center justify-center gap-2">
                     <i class="fas fa-shield-alt"></i>
-                    <span x-text="hasStartedFullscreen ? 'Re-enter Fullscreen & Resume' : 'Enter Fullscreen & Start Exam'">Enter Fullscreen &amp; Start Exam</span>
+                    <span
+                        x-text="hasStartedFullscreen ? 'Re-enter Fullscreen & Resume' : 'Enter Fullscreen & Start Exam'">Enter
+                        Fullscreen &amp; Start Exam</span>
                 </button>
                 <button type="button" @click="showLeaveModal = true"
                     class="w-full border border-gray-200 dark:border-gray-700 text-gray-600 dark:text-gray-300 font-semibold py-2.5 rounded-xl text-xs hover:bg-gray-50 dark:hover:bg-gray-800 transition">
@@ -57,17 +72,19 @@
     </div>
 
     <!-- LEAVE EXAM (EXPIRE SESSION) MODAL -->
-    <div x-show="showLeaveModal" x-cloak
-         @click.self="showLeaveModal = false"
-         class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
-        <div class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-amber-500 space-y-4">
-            <div class="w-14 h-14 bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center mx-auto text-2xl">
+    <div x-show="showLeaveModal" x-cloak @click.self="showLeaveModal = false"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
+        <div
+            class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-amber-500 space-y-4">
+            <div
+                class="w-14 h-14 bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400 rounded-2xl flex items-center justify-center mx-auto text-2xl">
                 <i class="fas fa-door-open"></i>
             </div>
             <div class="space-y-1.5">
                 <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100">Leave Exam Mid-Session?</h3>
                 <p class="text-sm text-gray-600 dark:text-gray-400 leading-relaxed">
-                    Leaving now will <strong class="text-red-600 dark:text-red-400">permanently expire</strong> your exam session. Your saved answers will be graded as-is and you cannot re-enter this exam.
+                    Leaving now will <strong class="text-red-600 dark:text-red-400">permanently expire</strong> your
+                    exam session. Your saved answers will be graded as-is and you cannot re-enter this exam.
                 </p>
             </div>
             <div class="flex items-center gap-3 pt-1">
@@ -84,11 +101,12 @@
     </div>
 
     <!-- CONFIRM SUBMIT MODAL -->
-    <div x-show="showSubmitModal" x-cloak
-         @click.self="showSubmitModal = false"
-         class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
-        <div class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border border-gray-100 dark:border-gray-800 space-y-4">
-            <div class="w-14 h-14 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center mx-auto text-xl">
+    <div x-show="showSubmitModal" x-cloak @click.self="showSubmitModal = false"
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm px-4">
+        <div
+            class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border border-gray-100 dark:border-gray-800 space-y-4">
+            <div
+                class="w-14 h-14 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 rounded-2xl flex items-center justify-center mx-auto text-xl">
                 <i class="fas fa-paper-plane"></i>
             </div>
             <div class="space-y-1">
@@ -107,7 +125,8 @@
                     Marked
                 </div>
                 <div class="p-3 rounded-2xl bg-amber-50 text-amber-700 dark:text-amber-300">
-                    <span class="block text-lg font-extrabold" x-text="Math.max(0, questions.length - Object.keys(userAnswers).length)"></span>
+                    <span class="block text-lg font-extrabold"
+                        x-text="Math.max(0, questions.length - Object.keys(userAnswers).length)"></span>
                     Unanswered
                 </div>
             </div>
@@ -126,16 +145,20 @@
 
     <!-- WARNING MODAL (Tab / Window / Fullscreen Switch) -->
     <div x-show="showWarningModal" x-cloak
-         class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
-        <div class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-red-500">
-            <div class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm px-4">
+        <div
+            class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-6 text-center border-2 border-red-500">
+            <div
+                class="w-16 h-16 bg-red-100 text-red-600 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl font-bold">
                 <i class="fas fa-exclamation-triangle"></i>
             </div>
             <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">Proctoring Warning!</h3>
-            <p class="text-gray-600 dark:text-gray-300 text-sm mb-4" x-text="lastWarningReason || 'Suspicious activity was detected and logged.'"></p>
+            <p class="text-gray-600 dark:text-gray-300 text-sm mb-4"
+                x-text="lastWarningReason || 'Suspicious activity was detected and logged.'"></p>
             <div class="bg-red-50 text-red-700 font-semibold p-3.5 rounded-2xl mb-4 text-sm">
                 <span x-text="'Warning ' + warningCount + ' of ' + maxWarnings"></span>
-                <p class="text-xs font-normal mt-1 text-red-600">Your exam will be automatically submitted upon the 3rd warning.</p>
+                <p class="text-xs font-normal mt-1 text-red-600">Your exam will be automatically submitted upon the 3rd
+                    warning.</p>
             </div>
             <button @click="showWarningModal = false; enterFullscreen()"
                 class="w-full bg-red-600 text-white font-semibold py-3 rounded-xl hover:bg-red-700 transition shadow">
@@ -146,9 +169,11 @@
 
     <!-- SUBMITTING OVERLAY -->
     <div x-show="isSubmitting" x-cloak
-         class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4">
-        <div class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-8 text-center border border-red-200 space-y-4">
-            <div class="w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+        class="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm px-4">
+        <div
+            class="bg-white dark:bg-gray-900 rounded-3xl shadow-2xl max-w-md w-full p-8 text-center border border-red-200 space-y-4">
+            <div class="w-16 h-16 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto">
+            </div>
             <h3 class="text-xl font-bold text-gray-900 dark:text-gray-100">Finalizing Exam...</h3>
             <p x-text="submitReason" class="text-gray-600 dark:text-gray-300 text-sm leading-relaxed"></p>
         </div>
@@ -159,13 +184,16 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-sm text-yellow-300 border border-white/20">
+                    <span
+                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-sm text-yellow-300 border border-white/20">
                         <i class="fas fa-shield-alt"></i> Proctored Fullscreen
                     </span>
-                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/15 text-indigo-100">
+                    <span
+                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/15 text-indigo-100">
                         <i class="fas text-[10px]"
-                           :class="saveStatus === 'saving' ? 'fa-spinner fa-spin' : (saveStatus === 'offline' ? 'fa-wifi text-amber-300' : (saveStatus === 'error' ? 'fa-exclamation-circle text-red-300' : 'fa-check-circle text-emerald-300'))"></i>
-                        <span x-text="saveStatus === 'saving' ? 'Saving...' : (saveStatus === 'offline' ? 'Saved locally (offline)' : (saveStatus === 'error' ? 'Sync retrying...' : 'Saved'))"></span>
+                            :class="saveStatus === 'saving' ? 'fa-spinner fa-spin' : (saveStatus === 'offline' ? 'fa-wifi text-amber-300' : (saveStatus === 'error' ? 'fa-exclamation-circle text-red-300' : 'fa-check-circle text-emerald-300'))"></i>
+                        <span
+                            x-text="saveStatus === 'saving' ? 'Saving...' : (saveStatus === 'offline' ? 'Saved locally (offline)' : (saveStatus === 'error' ? 'Sync retrying...' : 'Saved'))"></span>
                     </span>
                 </div>
                 <h1 class="text-lg md:text-xl font-bold text-white tracking-tight">
@@ -196,9 +224,11 @@
                 </span>
 
                 <!-- Timer Badge -->
-                <div class="flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-xl bg-white text-gray-900 font-mono font-bold text-sm sm:text-base shadow-xs">
+                <div
+                    class="flex items-center gap-2 px-3.5 sm:px-4 py-1.5 rounded-xl bg-white text-gray-900 font-mono font-bold text-sm sm:text-base shadow-xs">
                     <i class="fas fa-stopwatch text-indigo-600"></i>
-                    <span x-text="formattedTime" :class="timeLeft <= 300 ? 'text-red-600 font-extrabold animate-pulse' : 'text-gray-900'">--:--</span>
+                    <span x-text="formattedTime"
+                        :class="timeLeft <= 300 ? 'text-red-600 font-extrabold animate-pulse' : 'text-gray-900'">--:--</span>
                 </div>
 
                 <!-- Leave Exam (Expire Session) -->
@@ -210,10 +240,13 @@
             </div>
         </div>
 
-        <div class="mt-3 bg-yellow-100 text-yellow-900 dark:text-yellow-200 p-3 rounded-2xl text-xs sm:text-sm font-semibold flex items-start gap-2">
+        <div
+            class="mt-3 bg-yellow-100 text-yellow-900 dark:text-yellow-200 p-3 rounded-2xl text-xs sm:text-sm font-semibold flex items-start gap-2">
             <i class="fas fa-info-circle text-yellow-700 dark:text-yellow-400 mt-0.5"></i>
             <div>
-                Fullscreen is enforced. Exiting fullscreen or switching tabs is limited to 3 warnings before auto-submission. Developer Tools, Inspect mode, Print, right-click, and copy/paste shortcuts are blocked.
+                Fullscreen is enforced. Exiting fullscreen or switching tabs is limited to 3 warnings before
+                auto-submission. Developer Tools, Inspect mode, Print, right-click, and copy/paste shortcuts are
+                blocked.
             </div>
         </div>
 
@@ -225,7 +258,7 @@
             </div>
             <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
                 <div class="h-full bg-emerald-400 transition-all duration-300 rounded-full"
-                     :style="'width: ' + progressPercent + '%'"></div>
+                    :style="'width: ' + progressPercent + '%'"></div>
             </div>
         </div>
     </div>
@@ -238,7 +271,9 @@
 
             <!-- LOADING STATE -->
             <div x-show="loadingQuestion" x-cloak class="py-12 text-center space-y-3">
-                <div class="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto"></div>
+                <div
+                    class="w-10 h-10 border-4 border-indigo-600 border-t-transparent rounded-full animate-spin mx-auto">
+                </div>
                 <p class="text-sm text-gray-500">Loading question...</p>
             </div>
 
@@ -246,16 +281,18 @@
                 <!-- QUESTION HEADER -->
                 <div class="flex flex-wrap items-start justify-between gap-3 border-b border-gray-100 pb-4">
                     <div class="flex items-start gap-2.5 flex-1 min-w-0">
-                        <span class="text-indigo-600 font-extrabold text-xl" x-text="'Q' + (currentIndex + 1) + '.'"></span>
-                        <h2 class="font-bold text-gray-900 leading-snug"
-                            :class="questionTextClass"
+                        <span class="text-indigo-600 font-extrabold text-xl"
+                            x-text="'Q' + (currentIndex + 1) + '.'"></span>
+                        <h2 class="font-bold text-gray-900 leading-snug" :class="questionTextClass"
                             x-text="currentQuestion.text"></h2>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
-                        <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 whitespace-nowrap">
+                        <span
+                            class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 whitespace-nowrap">
                             +{{ exam.marks_per_question }}{% if exam.negative_marks %} / -{{ exam.negative_marks }}{% endif %}
                         </span>
-                        <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 whitespace-nowrap">
+                        <span
+                            class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-indigo-50 text-indigo-700 whitespace-nowrap">
                             <span x-text="currentIndex + 1"></span> / <span x-text="questions.length"></span>
                         </span>
                     </div>
@@ -264,19 +301,20 @@
                 <!-- OPTIONS LIST -->
                 <div class="space-y-3">
                     <template x-for="(opt, optIdx) in currentQuestion.options" :key="opt.id">
-                        <label :class="userAnswers[currentQuestion.id] == opt.id ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-sm' : 'border-gray-200 hover:bg-gray-50/80'"
+                        <label
+                            :class="userAnswers[currentQuestion.id] == opt.id ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-sm' : 'border-gray-200 hover:bg-gray-50/80'"
                             class="flex items-center p-3.5 sm:p-4 border rounded-2xl cursor-pointer transition gap-3">
-                            <input type="radio"
-                                :name="'q_' + currentQuestion.id"
-                                :value="opt.id"
-                                :checked="userAnswers[currentQuestion.id] == opt.id"
-                                @change="selectOption(opt.id)"
+                            <input type="radio" :name="'q_' + currentQuestion.id" :value="opt.id"
+                                :checked="userAnswers[currentQuestion.id] == opt.id" @change="selectOption(opt.id)"
                                 class="sr-only">
-                            <span :class="userAnswers[currentQuestion.id] == opt.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-100 text-gray-600 border-gray-200 dark:border-gray-700'"
+                            <span
+                                :class="userAnswers[currentQuestion.id] == opt.id ? 'bg-indigo-600 text-white border-indigo-600' : 'bg-gray-100 text-gray-600 border-gray-200 dark:border-gray-700'"
                                 class="h-7 w-7 shrink-0 rounded-lg border text-xs font-bold flex items-center justify-center transition"
                                 x-text="String.fromCharCode(65 + optIdx)"></span>
-                            <span x-text="opt.text" class="text-gray-800 font-medium flex-grow" :class="optionTextClass"></span>
-                            <i class="fas fa-check-circle text-indigo-600 text-base shrink-0" x-show="userAnswers[currentQuestion.id] == opt.id" x-cloak></i>
+                            <span x-text="opt.text" class="text-gray-800 font-medium flex-grow"
+                                :class="optionTextClass"></span>
+                            <i class="fas fa-check-circle text-indigo-600 text-base shrink-0"
+                                x-show="userAnswers[currentQuestion.id] == opt.id" x-cloak></i>
                         </label>
                     </template>
                 </div>
@@ -291,31 +329,31 @@
                             <i class="fas fa-chevron-left text-xs"></i> Previous
                         </button>
 
-                        <button type="button" @click="clearResponse()"
-                            x-show="isAnswered(currentQuestion.id)" x-cloak
+                        <button type="button" @click="clearResponse()" x-show="isAnswered(currentQuestion.id)" x-cloak
                             class="px-4 py-2.5 text-sm font-semibold text-gray-600 bg-gray-50 border border-gray-200 rounded-xl hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 transition flex items-center gap-1.5">
                             <i class="fas fa-eraser text-xs"></i> Clear
                         </button>
                     </div>
 
                     <div class="flex items-center gap-3">
-                        <button type="button" @click="clearResponse()"
-                x-show="isAnswered(currentQuestion.id)" x-cloak
-                aria-label="Clear response"
-                class="px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 rounded-xl flex items-center gap-1">
-                <i class="fas fa-eraser"></i>
-            </button>
+                        <button type="button" @click="clearResponse()" x-show="isAnswered(currentQuestion.id)" x-cloak
+                            aria-label="Clear response"
+                            class="px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 rounded-xl flex items-center gap-1">
+                            <i class="fas fa-eraser"></i>
+                        </button>
 
-            <button type="button" @click="toggleMarkForReview()"
+                        <button type="button" @click="toggleMarkForReview()"
                             :class="isMarked(currentQuestion.id) ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'"
                             class="px-4 py-2.5 text-sm font-semibold border rounded-xl transition flex items-center gap-2">
                             <i class="fas fa-bookmark text-xs"></i>
-                            <span x-text="isMarked(currentQuestion.id) ? 'Marked for Review' : 'Mark for Review'">Mark for Review</span>
+                            <span x-text="isMarked(currentQuestion.id) ? 'Marked for Review' : 'Mark for Review'">Mark
+                                for Review</span>
                         </button>
 
                         <button @click="saveAndNext()"
                             class="px-6 py-2.5 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 transition shadow-sm flex items-center gap-2">
-                            <span x-text="currentIndex + 1 === questions.length ? 'Last Question' : 'Save & Next'">Save &amp; Next</span>
+                            <span x-text="currentIndex + 1 === questions.length ? 'Last Question' : 'Save & Next'">Save
+                                &amp; Next</span>
                             <i class="fas fa-arrow-right text-xs"></i>
                         </button>
                     </div>
@@ -336,7 +374,8 @@
             <div>
                 <div class="flex items-center justify-between mb-2">
                     <h3 class="font-bold text-gray-800 text-sm">Question Palette</h3>
-                    <span class="text-xs text-gray-400 font-semibold" x-text="Object.keys(userAnswers).length + ' / ' + questions.length"></span>
+                    <span class="text-xs text-gray-400 font-semibold"
+                        x-text="Object.keys(userAnswers).length + ' / ' + questions.length"></span>
                 </div>
 
                 <!-- Palette Filter Pills -->
@@ -354,8 +393,7 @@
 
                 <div class="grid grid-cols-5 gap-2 max-h-72 overflow-y-auto pr-1">
                     <template x-for="(q, idx) in questions" :key="q.id">
-                        <button x-show="shouldShowInPalette(q)" @click="goToQuestion(idx)"
-                            :class="getPaletteClass(idx)"
+                        <button x-show="shouldShowInPalette(q)" @click="goToQuestion(idx)" :class="getPaletteClass(idx)"
                             class="h-10 rounded-xl transition font-semibold text-sm flex items-center justify-center shadow-2xs"
                             x-text="idx + 1">
                         </button>
@@ -388,13 +426,14 @@
 
     <!-- MOBILE PALETTE DRAWER -->
     <div x-show="showMobilePalette" x-cloak
-         class="lg:hidden fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
-         @click.self="showMobilePalette = false">
+        class="lg:hidden fixed inset-0 z-50 flex items-end bg-black/60 backdrop-blur-xs"
+        @click.self="showMobilePalette = false">
         <div class="w-full bg-white rounded-t-3xl p-5 space-y-4 max-h-[80vh] overflow-y-auto shadow-2xl">
             <div class="flex items-center justify-between border-b border-gray-100 pb-3">
                 <div>
                     <h3 class="font-bold text-gray-900 text-base">Question Palette</h3>
-                    <p class="text-xs text-gray-500" x-text="Object.keys(userAnswers).length + ' / ' + questions.length + ' Answered'"></p>
+                    <p class="text-xs text-gray-500"
+                        x-text="Object.keys(userAnswers).length + ' / ' + questions.length + ' Answered'"></p>
                 </div>
                 <button @click="showMobilePalette = false"
                     class="h-9 w-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center">
@@ -404,8 +443,7 @@
 
             <div class="grid grid-cols-5 gap-2">
                 <template x-for="(q, idx) in questions" :key="'mob_' + q.id">
-                    <button @click="goToQuestion(idx); showMobilePalette = false"
-                        :class="getPaletteClass(idx)"
+                    <button @click="goToQuestion(idx); showMobilePalette = false" :class="getPaletteClass(idx)"
                         class="h-10 rounded-xl transition font-semibold text-sm flex items-center justify-center"
                         x-text="idx + 1">
                     </button>
@@ -427,10 +465,10 @@
     </div>
 
     <!-- MOBILE STICKY BOTTOM NAVIGATION BAR -->
-    <div class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 px-3 py-2.5 shadow-lg">
+    <div
+        class="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-gray-900/95 backdrop-blur-md border-t border-gray-200 dark:border-gray-800 px-3 py-2.5 shadow-lg">
         <div class="max-w-xl mx-auto flex items-center justify-between gap-2">
-            <button @click="if (currentIndex > 0) goToQuestion(currentIndex - 1)"
-                :disabled="currentIndex === 0"
+            <button @click="if (currentIndex > 0) goToQuestion(currentIndex - 1)" :disabled="currentIndex === 0"
                 :class="currentIndex === 0 ? 'opacity-40 cursor-not-allowed' : ''"
                 class="px-3.5 py-2.5 text-xs font-semibold text-gray-700 bg-gray-100 rounded-xl flex items-center gap-1.5">
                 <i class="fas fa-chevron-left"></i> Prev
@@ -442,8 +480,7 @@
                 <span x-text="(currentIndex + 1) + '/' + questions.length"></span>
             </button>
 
-            <button type="button" @click="clearResponse()"
-                x-show="isAnswered(currentQuestion.id)" x-cloak
+            <button type="button" @click="clearResponse()" x-show="isAnswered(currentQuestion.id)" x-cloak
                 aria-label="Clear response"
                 class="px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 rounded-xl flex items-center gap-1">
                 <i class="fas fa-eraser"></i>
@@ -468,552 +505,5 @@
 
 
 {% block extra_scripts %}
-<script>
-function examApp() {
-    const participantId = '{{ participant_id }}';
-    const initialQ = JSON.parse('{{ initial_question_json|escapejs }}');
-    const cache = {};
-    if (initialQ && initialQ.id) {
-        cache[initialQ.id] = initialQ;
-    }
-
-    const storageAnswersKey = `exam_answers_${participantId}`;
-    const storagePendingKey = `exam_pending_${participantId}`;
-    const storageReviewKey = `exam_review_${participantId}`;
-
-    let serverAnswers = JSON.parse('{{ saved_answers|escapejs }}');
-    let localAnswers = {};
-    let pendingAnswers = {};
-    let reviewMap = {};
-    try {
-        localAnswers = JSON.parse(localStorage.getItem(storageAnswersKey) || '{}');
-        pendingAnswers = JSON.parse(localStorage.getItem(storagePendingKey) || '{}');
-        reviewMap = JSON.parse(localStorage.getItem(storageReviewKey) || '{}');
-    } catch (_) {}
-
-    const mergedAnswers = Object.assign({}, serverAnswers, localAnswers, pendingAnswers);
-
-    return {
-        currentIndex: 0,
-        questions: JSON.parse('{{ question_ids_json|escapejs }}'),
-        questionCache: cache,
-        loadingQuestion: false,
-        userAnswers: mergedAnswers,
-        pendingAnswers: pendingAnswers,
-        markedForReview: reviewMap,
-        participantId: participantId,
-        csrfToken: '{{ csrf_token }}',
-        timeLeft: {{ remaining_seconds }},
-        timerInterval: null,
-        devtoolsCheckInterval: null,
-        flushInterval: null,
-        warningCount: {{ initial_warning_count|default:0 }},
-        maxWarnings: 3,
-        lastBlurTime: 0,
-        lastWarningReason: '',
-        showWarningModal: false,
-        showMobilePalette: false,
-        showSubmitModal: false,
-        showLeaveModal: false,
-        fullscreenActive: false,
-        hasStartedFullscreen: false,
-        fullscreenError: '',
-        isDark: document.documentElement.classList.contains('dark'),
-        isSubmitting: false,
-        saveStatus: 'saved',
-        paletteFilter: 'all',
-        fontSizeLevel: 1,
-        submitReason: 'Evaluating answers and finalizing your submission.',
-
-        get progressPercent() {
-            if (!this.questions.length) return 0;
-            return Math.round((Object.keys(this.userAnswers).length / this.questions.length) * 100);
-        },
-
-        get questionTextClass() {
-            return ['text-base sm:text-lg', 'text-lg sm:text-xl', 'text-xl sm:text-2xl'][this.fontSizeLevel] || 'text-lg sm:text-xl';
-        },
-
-        get optionTextClass() {
-            return ['text-xs sm:text-sm', 'text-sm sm:text-base', 'text-base sm:text-lg'][this.fontSizeLevel] || 'text-sm sm:text-base';
-        },
-
-        increaseFont() {
-            if (this.fontSizeLevel < 2) this.fontSizeLevel++;
-        },
-
-        decreaseFont() {
-            if (this.fontSizeLevel > 0) this.fontSizeLevel--;
-        },
-
-        shouldShowInPalette(q) {
-            if (this.paletteFilter === 'marked') return this.isMarked(q.id);
-            if (this.paletteFilter === 'unanswered') return !this.isAnswered(q.id);
-            return true;
-        },
-
-        get currentQuestion() {
-            const meta = this.questions[this.currentIndex];
-            if (!meta) return { id: null, text: '', options: [] };
-            return this.questionCache[meta.id] || { id: meta.id, text: '', options: [] };
-        },
-
-        get formattedTime() {
-            let m = Math.floor(Math.max(0, this.timeLeft) / 60);
-            let s = Math.max(0, this.timeLeft) % 60;
-            return `${m}:${s.toString().padStart(2, '0')}`;
-        },
-
-        toggleExamTheme() {
-            if (typeof togglePortalTheme === 'function') {
-                togglePortalTheme();
-            } else {
-                const dark = document.documentElement.classList.toggle('dark');
-                localStorage.setItem('theme', dark ? 'dark' : 'light');
-            }
-            this.isDark = document.documentElement.classList.contains('dark');
-        },
-
-        enterFullscreen() {
-            this.fullscreenError = '';
-            const el = document.documentElement;
-            const req = el.requestFullscreen || el.webkitRequestFullscreen || el.msRequestFullscreen;
-            if (req) {
-                Promise.resolve(req.call(el)).then(() => {
-                    this.fullscreenActive = true;
-                    this.hasStartedFullscreen = true;
-                }).catch(() => {
-                    this.fullscreenActive = false;
-                    this.fullscreenError = 'Fullscreen permission was denied. Please allow fullscreen in your browser to continue.';
-                });
-            } else {
-                // Fallback for browsers without Fullscreen API (e.g., iOS Safari)
-                this.fullscreenActive = true;
-                this.hasStartedFullscreen = true;
-            }
-        },
-
-        isAnswered(questionId) {
-            return Boolean(this.userAnswers[questionId]);
-        },
-
-        isMarked(questionId) {
-            return Boolean(this.markedForReview[questionId]);
-        },
-
-        toggleMarkForReview() {
-            const qid = this.currentQuestion.id;
-            if (!qid) return;
-            if (this.markedForReview[qid]) {
-                delete this.markedForReview[qid];
-            } else {
-                this.markedForReview[qid] = true;
-            }
-            try {
-                localStorage.setItem(storageReviewKey, JSON.stringify(this.markedForReview));
-            } catch (_) {}
-        },
-
-        getPaletteClass(index) {
-            const q = this.questions[index];
-            const isCurrent = this.currentIndex === index;
-            const isAns = this.isAnswered(q.id);
-            const isRev = this.isMarked(q.id);
-
-            if (isCurrent) {
-                return 'ring-2 ring-indigo-600 bg-indigo-600 text-white font-bold shadow';
-            }
-            if (isRev && isAns) {
-                return 'bg-purple-600 text-white font-semibold ring-2 ring-emerald-400';
-            }
-            if (isRev) {
-                return 'bg-purple-500 text-white font-semibold hover:bg-purple-600';
-            }
-            if (isAns) {
-                return 'bg-emerald-500 text-white font-semibold hover:bg-emerald-600';
-            }
-            return 'bg-white text-gray-700 border border-gray-200 hover:bg-indigo-50 hover:text-indigo-600 font-medium';
-        },
-
-        persistLocal() {
-            try {
-                localStorage.setItem(storageAnswersKey, JSON.stringify(this.userAnswers));
-                localStorage.setItem(storagePendingKey, JSON.stringify(this.pendingAnswers));
-            } catch (_) {}
-        },
-
-        clearLocalStorage() {
-            try {
-                localStorage.removeItem(storageAnswersKey);
-                localStorage.removeItem(storagePendingKey);
-                localStorage.removeItem(storageReviewKey);
-            } catch (_) {}
-        },
-
-        selectOption(optionId) {
-            const qid = this.currentQuestion.id;
-            if (!qid) return;
-            this.userAnswers[qid] = optionId;
-            this.pendingAnswers[qid] = optionId;
-            this.persistLocal();
-            this.saveAnswerAjax(qid, optionId);
-        },
-
-        clearResponse() {
-            const qid = this.currentQuestion.id;
-            if (!qid || !this.userAnswers[qid]) return;
-            delete this.userAnswers[qid];
-            this.pendingAnswers[qid] = null;
-            this.persistLocal();
-            this.saveAnswerAjax(qid, null);
-        },
-
-        saveAndNext() {
-            if (this.currentIndex + 1 < this.questions.length) {
-                this.goToQuestion(this.currentIndex + 1);
-            }
-        },
-
-        goToQuestion(idx) {
-            if (idx < 0 || idx >= this.questions.length) return;
-            this.currentIndex = idx;
-            const meta = this.questions[idx];
-            if (!meta || this.questionCache[meta.id]) return;
-
-            this.loadingQuestion = true;
-            fetch("{% url 'exam:get_question' %}", {
-                method: "POST",
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': this.csrfToken
-                },
-                body: JSON.stringify({
-                    participant_id: this.participantId,
-                    question_id: meta.id
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (data && data.exam_inactive && data.redirect_url) {
-                    this.isSubmitting = true;
-                    this.clearTimers();
-                    this.clearLocalStorage();
-                    window.location.href = data.redirect_url;
-                    return;
-                }
-                if (data && data.id) {
-                    this.questionCache[data.id] = data;
-                }
-            })
-            .catch(() => {})
-            .finally(() => {
-                this.loadingQuestion = false;
-            });
-        },
-
-        saveAnswerAjax(qid, optId, attempt = 0) {
-            if (!navigator.onLine) {
-                this.saveStatus = 'offline';
-                return Promise.resolve();
-            }
-            this.saveStatus = 'saving';
-            return fetch("{% url 'exam:save_answer' %}", {
-                method: "POST",
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': this.csrfToken
-                },
-                body: JSON.stringify({
-                    participant_id: this.participantId,
-                    question_id: qid,
-                    selected_option: optId
-                })
-            })
-            .then(res => {
-                if (!res.ok) {
-                    return res.json().catch(() => ({})).then(errData => {
-                        if (errData && errData.exam_inactive && errData.redirect_url) {
-                            this.isSubmitting = true;
-                            this.clearTimers();
-                            this.clearLocalStorage();
-                            window.location.href = errData.redirect_url;
-                            return;
-                        }
-                        throw new Error('Save failed');
-                    });
-                }
-                delete this.pendingAnswers[qid];
-                this.persistLocal();
-                this.saveStatus = Object.keys(this.pendingAnswers).length > 0 ? 'saving' : 'saved';
-            })
-            .catch(() => {
-                if (!navigator.onLine) {
-                    this.saveStatus = 'offline';
-                } else if (attempt < 2 && !this.isSubmitting) {
-                    setTimeout(() => this.saveAnswerAjax(qid, optId, attempt + 1), 1500);
-                } else {
-                    this.saveStatus = 'error';
-                }
-            });
-        },
-
-        flushPendingSaves(force = false) {
-            if (!navigator.onLine || (this.isSubmitting && !force)) return Promise.resolve();
-            const entries = Object.entries(this.pendingAnswers);
-            if (!entries.length) return Promise.resolve();
-            return Promise.all(
-                entries.map(([qid, optId]) => this.saveAnswerAjax(Number(qid), optId, 2))
-            );
-        },
-
-        clearTimers() {
-            if (this.timerInterval) clearInterval(this.timerInterval);
-            if (this.devtoolsCheckInterval) clearInterval(this.devtoolsCheckInterval);
-            if (this.flushInterval) clearInterval(this.flushInterval);
-        },
-
-        leaveExam() {
-            if (this.isSubmitting) return;
-            this.isSubmitting = true;
-            this.submitReason = 'Expiring exam session and saving your progress...';
-            this.clearTimers();
-
-            this.flushPendingSaves(true).finally(() => {
-                fetch("{% url 'exam:leave_exam' %}", {
-                    method: "POST",
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'X-CSRFToken': this.csrfToken
-                    },
-                    body: JSON.stringify({
-                        participant_id: this.participantId
-                    })
-                })
-                .then(res => res.json())
-                .then(data => {
-                    this.clearLocalStorage();
-                    window.location.href = (data && data.redirect_url) || "{% url 'exam:result_page' participant_uuid=participant_id %}";
-                })
-                .catch(() => {
-                    window.location.href = "{% url 'exam:result_page' participant_uuid=participant_id %}";
-                });
-            });
-        },
-
-        submitExam(reason = "") {
-            if (this.isSubmitting) return;
-            this.isSubmitting = true;
-            if (reason) {
-                this.submitReason = reason;
-            }
-            this.clearTimers();
-
-            fetch("{% url 'exam:submit_exam' %}", {
-                method: "POST",
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': this.csrfToken
-                },
-                body: JSON.stringify({
-                    answers: this.userAnswers,
-                    participant_id: this.participantId,
-                    reason: reason
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                this.clearLocalStorage();
-                if (data.redirect_url) {
-                    window.location.href = data.redirect_url;
-                    return;
-                }
-                window.location.href = "{% url 'exam:result_page' participant_uuid=participant_id %}";
-            })
-            .catch(() => {
-                window.location.href = "{% url 'exam:result_page' participant_uuid=participant_id %}";
-            });
-        },
-
-        handleSuspiciousActivity(reason, immediate = false) {
-            if (this.isSubmitting) return;
-
-            const now = Date.now();
-            if (!immediate && now - this.lastBlurTime < 1500) return;
-            this.lastBlurTime = now;
-            this.lastWarningReason = reason;
-
-            if (immediate) {
-                this.isSubmitting = true;
-                this.submitReason = `Suspicious Activity: ${reason}`;
-            }
-
-            const preFlush = (immediate || this.warningCount + 1 >= this.maxWarnings)
-                ? this.flushPendingSaves(true)
-                : Promise.resolve();
-
-            preFlush.finally(() => fetch("{% url 'exam:record_warning' %}", {
-                method: "POST",
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRFToken': this.csrfToken
-                },
-                body: JSON.stringify({
-                    participant_id: this.participantId,
-                    reason: reason,
-                    immediate: immediate
-                })
-            })
-            .then(res => res.json())
-            .then(data => {
-                if (typeof data.warning_count === 'number') {
-                    this.warningCount = data.warning_count;
-                } else {
-                    this.warningCount++;
-                }
-
-                if (data.auto_submitted) {
-                    this.isSubmitting = true;
-                    this.clearTimers();
-                    this.clearLocalStorage();
-                    window.location.href = data.redirect_url || "{% url 'exam:result_page' participant_uuid=participant_id %}";
-                } else {
-                    this.showWarningModal = true;
-                }
-            })
-            .catch(() => {
-                this.warningCount++;
-                if (immediate || this.warningCount >= this.maxWarnings) {
-                    this.submitExam(`Auto-submitted: ${reason}`);
-                } else {
-                    this.showWarningModal = true;
-                }
-            }));
-        },
-
-        handleKeydown(e) {
-            const key = (e.key || "").toUpperCase();
-            const isMod = e.ctrlKey || e.metaKey;
-            const isF12 = e.key === "F12" || e.keyCode === 123;
-            const isInspect = isMod && e.shiftKey && ["I", "J", "C", "K"].includes(key);
-            const isDevShortcut = isMod && ["U", "S", "P"].includes(key);
-            const isClipboardShortcut = isMod && ["C", "X", "V", "A"].includes(key);
-            const isPrintScreen = e.key === "PrintScreen" || e.keyCode === 44;
-
-            if (isF12 || isInspect || isDevShortcut) {
-                e.preventDefault();
-                e.stopPropagation();
-                this.handleSuspiciousActivity("Developer tools / inspect / print shortcut blocked.", true);
-                return;
-            }
-
-            if (isClipboardShortcut || isPrintScreen) {
-                e.preventDefault();
-                e.stopPropagation();
-                if (isPrintScreen) {
-                    this.handleSuspiciousActivity("Screenshot attempt detected.", false);
-                }
-                return;
-            }
-
-            if (this.fullscreenActive && !this.showWarningModal && !this.showSubmitModal && !this.showLeaveModal && !this.showMobilePalette) {
-                if (e.key === "ArrowRight" && this.currentIndex + 1 < this.questions.length) {
-                    this.goToQuestion(this.currentIndex + 1);
-                } else if (e.key === "ArrowLeft" && this.currentIndex > 0) {
-                    this.goToQuestion(this.currentIndex - 1);
-                } else if (key === "M") {
-                    this.toggleMarkForReview();
-                } else if (["1", "2", "3", "4"].includes(key)) {
-                    const optIdx = parseInt(key, 10) - 1;
-                    const opts = this.currentQuestion.options || [];
-                    if (opts[optIdx]) this.selectOption(opts[optIdx].id);
-                } else if (["A", "B", "C", "D"].includes(key) && !isMod) {
-                    const optIdx = key.charCodeAt(0) - 65;
-                    const opts = this.currentQuestion.options || [];
-                    if (opts[optIdx]) this.selectOption(opts[optIdx].id);
-                }
-            }
-        },
-
-        init() {
-            // Timer countdown
-            this.timerInterval = setInterval(() => {
-                this.timeLeft--;
-                if (this.timeLeft < 0) {
-                    clearInterval(this.timerInterval);
-                    this.submitExam("Time is up! Exam auto-submitted.");
-                }
-            }, 1000);
-
-            // Fullscreen exit detection
-            const onFullscreenChange = () => {
-                const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-                this.fullscreenActive = Boolean(fsEl);
-                if (!fsEl && this.hasStartedFullscreen && !this.isSubmitting) {
-                    this.handleSuspiciousActivity("Exited fullscreen mode.", false);
-                }
-            };
-            document.addEventListener("fullscreenchange", onFullscreenChange);
-            document.addEventListener("webkitfullscreenchange", onFullscreenChange);
-
-            // Tab visibility
-            document.addEventListener("visibilitychange", () => {
-                if (document.hidden && this.hasStartedFullscreen) {
-                    this.handleSuspiciousActivity("Tab switch detected.", false);
-                }
-            });
-
-            // Focus loss
-            window.addEventListener("blur", () => {
-                if (this.hasStartedFullscreen) {
-                    this.handleSuspiciousActivity("Window focus lost.", false);
-                }
-            });
-
-            // Devtools window resize check (desktop fine-pointer only)
-            const DEVTOOLS_THRESHOLD = 200;
-            if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
-                window.addEventListener("resize", () => {
-                    if (this.isSubmitting || !this.hasStartedFullscreen) return;
-                    const widthDiff = window.outerWidth - window.innerWidth > DEVTOOLS_THRESHOLD;
-                    const heightDiff = window.outerHeight - window.innerHeight > DEVTOOLS_THRESHOLD;
-                    if (widthDiff || heightDiff) {
-                        this.handleSuspiciousActivity("Developer tools window opened.", true);
-                    }
-                });
-            }
-
-            // Debugger trap (active once exam fullscreen session has started)
-            this.devtoolsCheckInterval = setInterval(() => {
-                if (this.isSubmitting || !this.hasStartedFullscreen) return;
-                const start = performance.now();
-                debugger;
-                if (performance.now() - start > 100) {
-                    clearInterval(this.devtoolsCheckInterval);
-                    this.handleSuspiciousActivity("Developer tools debugger detected.", true);
-                }
-            }, 1500);
-
-            // Context menu & clipboard restrictions
-            document.addEventListener("contextmenu", e => e.preventDefault());
-            ["copy", "cut", "paste", "selectstart", "dragstart"].forEach(evt => {
-                document.addEventListener(evt, e => e.preventDefault());
-            });
-
-            // Accidental unload warning
-            window.addEventListener("beforeunload", e => {
-                if (!this.isSubmitting) {
-                    e.preventDefault();
-                    e.returnValue = "";
-                }
-            });
-
-            // Flush any offline-queued answers on load and when connectivity returns
-            this.flushPendingSaves();
-            window.addEventListener("online", () => this.flushPendingSaves());
-            window.addEventListener("offline", () => { this.saveStatus = 'offline'; });
-            this.flushInterval = setInterval(() => this.flushPendingSaves(), 10000);
-        }
-    };
-}
-</script>
+<script src="{% static 'js/exam_page.js' %}"></script>
 {% endblock %}
