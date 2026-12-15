@@ -12,6 +12,7 @@
 {% block title %}
 {{ exam.title }} — Examination
 {% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/exam_page.css' %}" />

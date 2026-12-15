@@ -2,6 +2,7 @@
 {% load static %}
 
 {% block title %}{{ participant.exam.title }} — Detailed Result Review{% endblock %}
+{% block meta_robots %}noindex, nofollow{% endblock %}
 
 {% block extra_head %}
 <link rel="stylesheet" href="{% static 'css/exam_detail.css' %}" />

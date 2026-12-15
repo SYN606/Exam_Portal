@@ -407,4 +407,25 @@ class StudentDashboardTests(TestCase):
         self.assertContains(detail_resp, "What is H2O?")
         self.assertContains(detail_resp, "Student: dashboard_student")
 
+    def test_seo_endpoints_and_favicon_tags(self):
+        """Public SEO endpoints (/robots.txt, /sitemap.xml, /favicon.ico) and meta tags work."""
+        home_resp = self.client.get(reverse("home:homepage"))
+        self.assertEqual(home_resp.status_code, 200)
+        self.assertContains(home_resp, "favicon.svg")
+        self.assertContains(home_resp, 'rel="canonical"')
+        self.assertContains(home_resp, 'property="og:title"')
+
+        robots_resp = self.client.get(reverse("robots_txt"))
+        self.assertEqual(robots_resp.status_code, 200)
+        self.assertContains(robots_resp, "Sitemap:")
+        self.assertContains(robots_resp, "Disallow: /admin/")
+
+        sitemap_resp = self.client.get(reverse("sitemap_xml"))
+        self.assertEqual(sitemap_resp.status_code, 200)
+        self.assertEqual(sitemap_resp["Content-Type"], "application/xml")
+        self.assertContains(sitemap_resp, "<urlset")
+
+        fav_resp = self.client.get("/favicon.ico")
+        self.assertEqual(fav_resp.status_code, 301)
+
 

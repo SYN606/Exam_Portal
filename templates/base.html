@@ -5,11 +5,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>
-    {% block title %}
-    Exam Portal
-    {% endblock %}
-  </title>
+  <title>{% block title %}Exam Portal{% endblock %}</title>
+  <meta name="description" content="{% block meta_description %}ExamPortal — Online proctored examination platform with real-time scoring, instant analytics, and detailed explanations.{% endblock %}" />
+  <meta name="robots" content="{% block meta_robots %}index, follow{% endblock %}" />
+  <meta name="theme-color" content="#4f46e5" />
+  <link rel="canonical" href="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}" />
+
+  <!-- Open Graph & Twitter -->
+  <meta property="og:site_name" content="ExamPortal" />
+  <meta property="og:type" content="website" />
+  <meta property="og:title" content="{% block og_title %}ExamPortal — Proctored Assessment Platform{% endblock %}" />
+  <meta property="og:description" content="{% block og_description %}Practice real questions, take proctored online exams, and analyze your progress in real time.{% endblock %}" />
+  <meta property="og:url" content="{{ request.scheme }}://{{ request.get_host }}{{ request.path }}" />
+  <meta name="twitter:card" content="summary" />
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/svg+xml" href="{% static 'img/favicon.svg' %}" />
+  <link rel="shortcut icon" href="{% static 'img/favicon.svg' %}" />
 
   <!-- Prevent flash of wrong theme before paint -->
   <script src="{% static 'js/theme-init.js' %}"></script>
@@ -42,22 +54,54 @@
 
   <!-- SECURE GLOBAL MESSAGES -->
   {% if messages %}
-  <div class="fixed top-20 right-5 z-50 space-y-2 max-w-sm w-full px-4 sm:px-0 pointer-events-none">
+  <div class="ep-toast-stack" aria-live="polite" aria-atomic="true">
     {% for message in messages %}
-    <div x-data="{ show: true }" x-init="setTimeout(() => show = false, 4000)" x-show="show" x-cloak
-      x-transition.opacity.duration.500ms class="pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-sm font-medium flex items-center justify-between transition-all
-            {% if message.tags == 'error' %} bg-red-50 dark:bg-red-950/90 border-red-200 dark:border-red-800 text-red-700 dark:text-red-200
-            {% elif message.tags == 'success' %} bg-green-50 dark:bg-green-950/90 border-green-200 dark:border-green-800 text-green-700 dark:text-green-200
-            {% elif message.tags == 'warning' %} bg-yellow-50 dark:bg-yellow-950/90 border-yellow-200 dark:border-yellow-800 text-yellow-700 dark:text-yellow-200
-            {% else %} bg-blue-50 dark:bg-blue-950/90 border-blue-200 dark:border-blue-800 text-blue-700 dark:text-blue-200
-            {% endif %}">
+    <div x-data="{
+            show: true,
+            timer: null,
+            startTimer() {
+              clearTimeout(this.timer);
+              this.timer = setTimeout(() => { this.show = false; }, 5000);
+            },
+            pauseTimer() {
+              clearTimeout(this.timer);
+            }
+         }"
+         x-init="startTimer()"
+         @mouseenter="pauseTimer()"
+         @mouseleave="startTimer()"
+         x-show="show"
+         x-cloak
+         x-transition:enter="transition ease-out duration-200"
+         x-transition:enter-start="opacity-0 translate-y-2"
+         x-transition:enter-end="opacity-100 translate-y-0"
+         x-transition:leave="transition ease-in duration-200"
+         x-transition:leave-start="opacity-100 translate-y-0"
+         x-transition:leave-end="opacity-0 translate-y-2"
+         role="{% if message.level_tag == 'error' %}alert{% else %}status{% endif %}"
+         class="ep-toast {% if message.level_tag == 'error' %}ep-toast--error{% elif message.level_tag == 'success' %}ep-toast--success{% elif message.level_tag == 'warning' %}ep-toast--warning{% else %}ep-toast--info{% endif %}">
 
-      <!-- Removed |safe to prevent XSS attacks -->
-      <span>{{ message }}</span>
+      <div class="ep-toast-icon">
+        {% if message.level_tag == 'error' %}
+        <i class="fas fa-exclamation-circle"></i>
+        {% elif message.level_tag == 'success' %}
+        <i class="fas fa-check-circle"></i>
+        {% elif message.level_tag == 'warning' %}
+        <i class="fas fa-exclamation-triangle"></i>
+        {% else %}
+        <i class="fas fa-info-circle"></i>
+        {% endif %}
+      </div>
 
-      <!-- Dismiss button -->
-      <button @click="show = false"
-        class="ml-3 text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 focus:outline-none">
+      <div class="flex-1 min-w-0">
+        <p class="text-xs font-bold uppercase tracking-wider opacity-75">
+          {% if message.level_tag == 'error' %}Error{% elif message.level_tag == 'success' %}Success{% elif message.level_tag == 'warning' %}Notice{% else %}Info{% endif %}
+        </p>
+        <!-- Removed |safe to prevent XSS attacks -->
+        <p class="text-sm font-medium leading-snug mt-0.5 break-words">{{ message }}</p>
+      </div>
+
+      <button type="button" @click="pauseTimer(); show = false" aria-label="Dismiss notification" class="ep-toast-close">
         <i class="fas fa-times text-xs"></i>
       </button>
     </div>
