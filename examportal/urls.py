@@ -1,10 +1,9 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
-from django.http import HttpRequest, HttpResponse
+from django.http import HttpRequest, HttpResponse, HttpResponsePermanentRedirect
 from django.templatetags.static import static as static_url
 from django.urls import include, path, reverse
-from django.views.generic import RedirectView
 
 
 def robots_txt_view(request: HttpRequest) -> HttpResponse:
@@ -46,11 +45,15 @@ def sitemap_xml_view(request: HttpRequest) -> HttpResponse:
     return HttpResponse(xml, content_type="application/xml")
 
 
+def favicon_view(request: HttpRequest) -> HttpResponse:
+    return HttpResponsePermanentRedirect(static_url("img/favicon.svg"))
+
+
 urlpatterns = [
     path("admin/", admin.site.urls),
     path("robots.txt", robots_txt_view, name="robots_txt"),
     path("sitemap.xml", sitemap_xml_view, name="sitemap_xml"),
-    path("favicon.ico", RedirectView.as_view(url=static_url("img/favicon.svg"), permanent=True)),
+    path("favicon.ico", favicon_view, name="favicon"),
     path("", include("home.urls")),
     path("exam/", include("exam.urls")),
 ]
