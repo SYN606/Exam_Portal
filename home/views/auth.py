@@ -65,10 +65,14 @@ class LoginView(View):
 
         form = LoginForm(request.POST)
         username = request.POST.get("username", "").strip()
-        rate_key = f"login_fail:{get_client_ip(request)}:{username.lower()}"
+        client_ip = get_client_ip(request)
+        rate_key = f"login_fail:{client_ip}:{username.lower()}"
+        user_rate_key = f"login_fail_user:{username.lower()}"
 
-        if is_rate_limited(rate_key, limit=10, timeout=300):
-            logger.warning("Rate limited login attempt for username=%s ip=%s", username, get_client_ip(request))
+        if is_rate_limited(rate_key, limit=10, timeout=300) or (
+            username and is_rate_limited(user_rate_key, limit=15, timeout=300)
+        ):
+            logger.warning("Rate limited login attempt for username=%s ip=%s", username, client_ip)
             messages.error(request, "Too many failed login attempts. Please try again in a few minutes.")
             return render(request, self.template_name, {"username": username})
 
@@ -79,13 +83,16 @@ class LoginView(View):
 
             if user is not None:
                 cache.delete(rate_key)
+                cache.delete(user_rate_key)
                 auth_login(request, user)
-                logger.info("User logged in: username=%s ip=%s", user.username, get_client_ip(request))
+                logger.info("User logged in: username=%s ip=%s", user.username, client_ip)
                 messages.success(request, f"Welcome back, {user.username}!")
                 return redirect("home:homepage")
 
         record_rate_limit_hit(rate_key, timeout=300)
-        logger.warning("Failed login attempt for username=%s ip=%s", username, get_client_ip(request))
+        if username:
+            record_rate_limit_hit(user_rate_key, timeout=300)
+        logger.warning("Failed login attempt for username=%s ip=%s", username, client_ip)
         messages.error(request, "Invalid username or password")
         return render(request, self.template_name, {"username": username})
 
@@ -153,8 +160,10 @@ class SecurityResetPasswordView(View):
                 return redirect("home:reset-password")
 
             username = session_username
-            rate_key = f"reset_fail:{get_client_ip(request)}:{username.lower()}"
-            if is_rate_limited(rate_key, limit=5, timeout=900):
+            client_ip = get_client_ip(request)
+            rate_key = f"reset_fail:{client_ip}:{username.lower()}"
+            user_rate_key = f"reset_fail_user:{username.lower()}"
+            if is_rate_limited(rate_key, limit=5, timeout=900) or is_rate_limited(user_rate_key, limit=5, timeout=900):
                 messages.error(request, "Too many failed recovery attempts. Please try again later.")
                 return redirect("home:reset-password")
 
@@ -183,17 +192,19 @@ class SecurityResetPasswordView(View):
 
             if user.check_security_answer(security_answer):
                 cache.delete(rate_key)
+                cache.delete(user_rate_key)
                 request.session.pop("reset_username", None)
                 user.set_password(new_password)
                 user.save()
-                logger.info("Password reset succeeded for username=%s ip=%s", user.username, get_client_ip(request))
+                logger.info("Password reset succeeded for username=%s ip=%s", user.username, client_ip)
                 messages.success(
                     request,
                     "Password reset successfully! You can now log in.")
                 return redirect("home:login")
             else:
                 record_rate_limit_hit(rate_key, timeout=900)
-                logger.warning("Failed password reset security answer for username=%s ip=%s", username, get_client_ip(request))
+                record_rate_limit_hit(user_rate_key, timeout=900)
+                logger.warning("Failed password reset security answer for username=%s ip=%s", username, client_ip)
                 messages.error(request, "Incorrect security answer.")
                 return render(
                     request, self.template_name, {

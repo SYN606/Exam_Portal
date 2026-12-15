@@ -429,3 +429,60 @@ class StudentDashboardTests(TestCase):
         self.assertEqual(fav_resp.status_code, 301)
 
 
+class XForwardedForSecurityTests(TestCase):
+    def setUp(self):
+        self.client = Client()
+        self.user = User.objects.create_user(
+            username="xff_victim",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+
+    def test_xff_spoofing_ignored_from_untrusted_peer(self):
+        """Direct clients cannot spoof X-Forwarded-For or X-Real-IP when REMOTE_ADDR is untrusted."""
+        from django.test import RequestFactory
+        from home.utils import get_client_ip
+
+        rf = RequestFactory()
+        req = rf.get(
+            "/admin/",
+            REMOTE_ADDR="198.51.100.10",
+            HTTP_X_FORWARDED_FOR="127.0.0.1, 10.0.0.1",
+            HTTP_X_REAL_IP="127.0.0.1",
+        )
+        self.assertEqual(get_client_ip(req), "198.51.100.10")
+
+    def test_xff_rightmost_untrusted_ip_selected_and_invalid_rejected(self):
+        """Behind a trusted proxy, rightmost untrusted valid IP is used and log-poisoning strings are ignored."""
+        from django.test import RequestFactory
+        from home.utils import get_client_ip
+
+        rf = RequestFactory()
+        req = rf.get(
+            "/login/",
+            REMOTE_ADDR="127.0.0.1",
+            HTTP_X_FORWARDED_FOR="127.0.0.1, evil-poison\nFAKE LOG, 203.0.113.50, 127.0.0.1",
+        )
+        self.assertEqual(get_client_ip(req), "203.0.113.50")
+
+    def test_login_rate_limit_cannot_be_bypassed_by_rotating_xff(self):
+        """Rotating X-Forwarded-For headers cannot bypass login brute-force throttling."""
+        login_url = reverse("home:login")
+        for i in range(10):
+            resp = self.client.post(
+                login_url,
+                {"username": "xff_victim", "password": "WrongPassword!"},
+                REMOTE_ADDR="198.51.100.25",
+                HTTP_X_FORWARDED_FOR=f"10.0.0.{i + 1}",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked_resp = self.client.post(
+            login_url,
+            {"username": "xff_victim", "password": "WrongPassword!"},
+            REMOTE_ADDR="198.51.100.25",
+            HTTP_X_FORWARDED_FOR="10.0.0.99",
+        )
+        self.assertContains(blocked_resp, "Too many failed login attempts")
+
+
