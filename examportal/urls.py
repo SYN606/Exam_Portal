@@ -11,7 +11,10 @@ def robots_txt_view(request: HttpRequest) -> HttpResponse:
     lines = [
         "User-agent: *",
         "Allow: /",
-        "Disallow: /admin/",
+    ]
+    if settings.ADMIN_URL == "admin/":
+        lines.append("Disallow: /admin/")
+    lines.extend([
         "Disallow: /dashboard/",
         "Disallow: /login/",
         "Disallow: /register/",
@@ -19,7 +22,7 @@ def robots_txt_view(request: HttpRequest) -> HttpResponse:
         "Disallow: /exam/api/",
         "Disallow: /exam/result/",
         f"Sitemap: {sitemap_url}",
-    ]
+    ])
     return HttpResponse("\n".join(lines), content_type="text/plain")
 
 
@@ -50,7 +53,7 @@ def favicon_view(request: HttpRequest) -> HttpResponse:
 
 
 urlpatterns = [
-    path("admin/", admin.site.urls),
+    path(settings.ADMIN_URL, admin.site.urls),
     path("robots.txt", robots_txt_view, name="robots_txt"),
     path("sitemap.xml", sitemap_xml_view, name="sitemap_xml"),
     path("favicon.ico", favicon_view, name="favicon"),

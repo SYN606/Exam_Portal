@@ -127,6 +127,12 @@ class SecurityResetPasswordView(View):
 
         # STEP 1: Verify username and check for security setup
         if step == "1":
+            client_ip = get_client_ip(request)
+            step1_rate_key = f"reset_step1:{client_ip}"
+            if is_rate_limited(step1_rate_key, limit=10, timeout=300):
+                messages.error(request, "Too many password reset requests. Please try again later.")
+                return render(request, self.template_name, {"step": 1})
+
             form = ResetPasswordStep1Form(request.POST)
             if not form.is_valid():
                 messages.error(request, "Please enter a valid username.")
@@ -134,14 +140,23 @@ class SecurityResetPasswordView(View):
 
             username = form.cleaned_data["username"].strip()
             user = User.objects.filter(username=username).first()
+            is_privileged = bool(
+                user and (
+                    user.is_superuser
+                    or user.is_staff
+                    or user.role in (User.Role.ADMIN, User.Role.TEACHER)
+                )
+            )
 
-            if not user or not user.security_question:
+            if not user or not user.security_question or is_privileged:
+                record_rate_limit_hit(step1_rate_key, timeout=300)
                 messages.error(request, "Account not found or password recovery is not configured for this user.")
                 return render(request, self.template_name, {
                     "step": 1,
                     "username": username
                 })
 
+            record_rate_limit_hit(step1_rate_key, timeout=300)
             question_label = user.get_security_question_display()
             request.session["reset_username"] = username
             return render(
@@ -183,7 +198,7 @@ class SecurityResetPasswordView(View):
                         "question_display": question_label
                     })
 
-            if not user:
+            if not user or user.is_superuser or user.is_staff or user.role in (User.Role.ADMIN, User.Role.TEACHER):
                 messages.error(request, "An error occurred. Please try again.")
                 return redirect("home:login")
 

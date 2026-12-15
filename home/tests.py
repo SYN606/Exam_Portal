@@ -485,4 +485,49 @@ class XForwardedForSecurityTests(TestCase):
         )
         self.assertContains(blocked_resp, "Too many failed login attempts")
 
+    def test_admin_account_blocked_from_security_reset_enumeration(self):
+        """Privileged accounts cannot be enumerated or reset via security-question password reset."""
+        admin_user = User.objects.create_superuser(
+            username="secret_admin",
+            email="secret_admin@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_user.security_question = "pet"
+        admin_user.set_security_answer("Fluffy")
+        admin_user.save()
+
+        reset_url = reverse("home:reset-password")
+        resp = self.client.post(reset_url, {"step": "1", "username": "secret_admin"})
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Account not found or password recovery is not configured")
+        self.assertNotIn("reset_username", self.client.session)
+
+    def test_password_reset_step1_is_rate_limited(self):
+        """Step 1 username lookup on /reset-password/ is rate-limited per IP."""
+        reset_url = reverse("home:reset-password")
+        for i in range(10):
+            resp = self.client.post(
+                reset_url,
+                {"step": "1", "username": f"probe_{i}"},
+                REMOTE_ADDR="198.51.100.77",
+            )
+            self.assertEqual(resp.status_code, 200)
+
+        blocked = self.client.post(
+            reset_url,
+            {"step": "1", "username": "probe_11"},
+            REMOTE_ADDR="198.51.100.77",
+        )
+        self.assertContains(blocked, "Too many password reset requests")
+
+    def test_robots_txt_hides_custom_admin_url(self):
+        """Custom ADMIN_URL is never leaked in robots.txt."""
+        from django.test import override_settings
+
+        with override_settings(ADMIN_URL="secret-admin-portal/"):
+            resp = self.client.get(reverse("robots_txt"))
+            self.assertEqual(resp.status_code, 200)
+            self.assertNotContains(resp, "secret-admin-portal")
+            self.assertNotContains(resp, "/admin/")
+
 

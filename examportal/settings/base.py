@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 from .unfold import *
 
@@ -97,3 +98,6 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+# Customizable admin route (override via ADMIN_URL in .env to obscure /admin/)
+ADMIN_URL = (os.getenv("ADMIN_URL", "admin/").strip("/") or "admin") + "/"
