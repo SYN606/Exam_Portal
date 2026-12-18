@@ -35,15 +35,75 @@
             </div>
         </div>
 
+        {% if passed is True %}
+        <!-- CERTIFICATE OF COMPLETION -->
+        <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-emerald-200 shadow-sm text-center space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold uppercase tracking-wider">
+                <i class="fas fa-certificate"></i> Certificate of Achievement
+            </div>
+            <p class="text-sm text-gray-600">
+                This certifies that <strong class="text-gray-900">{{ participant.user.username }}</strong> successfully passed
+                <strong class="text-indigo-600">{{ participant.exam.title }}</strong> with a score of
+                <strong>{{ score_percent }}%</strong> ({{ participant.score }} / {{ total_marks }}) on {{ participant.submitted_at|date:"M d, Y" }}.
+            </p>
+        </div>
+        {% endif %}
+
+        {% if leaderboard %}
+        <!-- TOP PERFORMERS LEADERBOARD -->
+        <div class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <i class="fas fa-medal text-amber-500"></i> Exam Leaderboard (Top {{ leaderboard|length }})
+                </h2>
+                <span class="text-xs text-gray-500">Best attempt per student</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+                        <tr>
+                            <th class="px-4 py-2.5 font-semibold">Rank</th>
+                            <th class="px-4 py-2.5 font-semibold">Student</th>
+                            <th class="px-4 py-2.5 font-semibold">Score</th>
+                            <th class="px-4 py-2.5 font-semibold">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {% for entry in leaderboard %}
+                        <tr class="{% if entry.is_current_user %}bg-indigo-50/60 font-semibold{% endif %}">
+                            <td class="px-4 py-2.5">#{{ entry.rank }}</td>
+                            <td class="px-4 py-2.5">{{ entry.username }}{% if entry.is_current_user %} <span class="text-xs text-indigo-600">(You)</span>{% endif %}</td>
+                            <td class="px-4 py-2.5 text-indigo-600 font-bold">{{ entry.score }} <span class="text-xs text-gray-500 font-normal">({{ entry.score_percentage }}%)</span></td>
+                            <td class="px-4 py-2.5 text-xs text-gray-500">{{ entry.duration_display }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- EXAM PERFORMANCE SCORECARD -->
         <div class="bg-white rounded-3xl p-6 sm:p-8 border border-gray-100 shadow-md space-y-6">
             <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-100 pb-5">
                 <div>
-                    <h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
-                        {{ participant.exam.title }}
-                    </h1>
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <h1 class="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight">
+                            {{ participant.exam.title }}
+                        </h1>
+                        {% if passed is True %}
+                        <span class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
+                            <i class="fas fa-check-circle mr-1"></i> Passed
+                        </span>
+                        {% elif passed is False %}
+                        <span class="px-3 py-1 rounded-full text-xs font-extrabold uppercase tracking-wider bg-rose-50 text-rose-700 border border-rose-200">
+                            <i class="fas fa-times-circle mr-1"></i> Failed
+                        </span>
+                        {% endif %}
+                    </div>
                     <p class="text-xs sm:text-sm text-gray-500 mt-1">
                         Submitted on {{ participant.submitted_at|date:"M d, Y • h:i A" }}
+                        {% if participant.exam.pass_percentage %} &bull; Pass Threshold: {{ participant.exam.pass_percentage }}%{% endif %}
                     </p>
                 </div>
 
@@ -92,6 +152,54 @@
             </div>
         </div>
 
+        {% if passed is True %}
+        <!-- CERTIFICATE OF COMPLETION -->
+        <div class="bg-white rounded-3xl p-6 sm:p-8 border-2 border-emerald-200 shadow-sm text-center space-y-2">
+            <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 text-emerald-700 text-xs font-bold uppercase tracking-wider">
+                <i class="fas fa-certificate"></i> Certificate of Achievement
+            </div>
+            <p class="text-sm text-gray-600">
+                This certifies that <strong class="text-gray-900">{{ participant.user.username }}</strong> successfully passed
+                <strong class="text-indigo-600">{{ participant.exam.title }}</strong> with a score of
+                <strong>{{ score_percent }}%</strong> ({{ participant.score }} / {{ total_marks }}) on {{ participant.submitted_at|date:"M d, Y" }}.
+            </p>
+        </div>
+        {% endif %}
+
+        {% if leaderboard %}
+        <!-- TOP PERFORMERS LEADERBOARD -->
+        <div class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4">
+            <div class="flex items-center justify-between">
+                <h2 class="text-base font-bold text-gray-900 flex items-center gap-2">
+                    <i class="fas fa-medal text-amber-500"></i> Exam Leaderboard (Top {{ leaderboard|length }})
+                </h2>
+                <span class="text-xs text-gray-500">Best attempt per student</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-sm">
+                    <thead class="bg-gray-50 text-xs uppercase text-gray-500">
+                        <tr>
+                            <th class="px-4 py-2.5 font-semibold">Rank</th>
+                            <th class="px-4 py-2.5 font-semibold">Student</th>
+                            <th class="px-4 py-2.5 font-semibold">Score</th>
+                            <th class="px-4 py-2.5 font-semibold">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-gray-100">
+                        {% for entry in leaderboard %}
+                        <tr class="{% if entry.is_current_user %}bg-indigo-50/60 font-semibold{% endif %}">
+                            <td class="px-4 py-2.5">#{{ entry.rank }}</td>
+                            <td class="px-4 py-2.5">{{ entry.username }}{% if entry.is_current_user %} <span class="text-xs text-indigo-600">(You)</span>{% endif %}</td>
+                            <td class="px-4 py-2.5 text-indigo-600 font-bold">{{ entry.score }} <span class="text-xs text-gray-500 font-normal">({{ entry.score_percentage }}%)</span></td>
+                            <td class="px-4 py-2.5 text-xs text-gray-500">{{ entry.duration_display }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+
         <!-- FILTER TABS -->
         <div
             class="no-print flex flex-wrap items-center gap-2 bg-white p-2 rounded-2xl border border-gray-100 shadow-sm text-sm font-semibold">
@@ -120,22 +228,103 @@
         <!-- QUESTIONS REVIEW LIST -->
         <div class="space-y-4">
             {% for ans in answers %}
-            {% if not ans.selected_option %}
+            {% if ans.question.question_type == 'DESCRIPTIVE' %}
+            <div x-show="filter === 'all' || ({% if not ans.text_answer %}'unanswered'{% elif ans.marks_awarded is not None and ans.marks_awarded > 0 %}'correct'{% elif ans.marks_awarded is not None %}'wrong'{% else %}'all'{% endif %} === filter)"
+                class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4 transition">
+
+                <div class="flex items-start justify-between gap-3">
+                    <div class="space-y-1.5">
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
+                            <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
+                            {{ ans.question.text }}
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-500">
+                            <span class="px-2 py-0.5 rounded bg-purple-50 text-purple-700">Descriptive</span>
+                            <span class="px-2 py-0.5 rounded bg-gray-100">{{ ans.question.get_difficulty_display }}</span>
+                            {% if ans.time_spent_seconds %}
+                            <span><i class="far fa-clock mr-1"></i>{{ ans.time_spent_seconds }}s</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    {% if not ans.text_answer %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/60 whitespace-nowrap">
+                        <i class="fas fa-exclamation-triangle text-amber-500"></i> Skipped
+                    </span>
+                    {% elif ans.marks_awarded is None %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200/60 whitespace-nowrap">
+                        <i class="fas fa-hourglass-half text-indigo-500"></i> Pending Review
+                    </span>
+                    {% else %}
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60 whitespace-nowrap">
+                        <i class="fas fa-check-circle text-emerald-500"></i> {{ ans.marks_awarded }} / {{ participant.exam.marks_per_question }} pts
+                    </span>
+                    {% endif %}
+                </div>
+
+                {% if ans.question.image %}
+                <div>
+                    <img src="{{ ans.question.image.url }}" alt="Question diagram"
+                        class="max-h-64 rounded-2xl border border-gray-200 object-contain bg-gray-50 p-1" />
+                </div>
+                {% endif %}
+
+                <div class="p-4 rounded-2xl bg-gray-50 border border-gray-200 text-sm text-gray-800 whitespace-pre-wrap leading-relaxed">
+                    {{ ans.text_answer|default:"No written response submitted." }}
+                </div>
+
+                {% if ans.grader_feedback %}
+                <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 text-sm space-y-1">
+                    <div class="font-bold text-indigo-900 flex items-center gap-2">
+                        <i class="fas fa-comment-dots text-indigo-600"></i>
+                        <span>Reviewer Feedback</span>
+                    </div>
+                    <p class="text-indigo-800 leading-relaxed pl-6">{{ ans.grader_feedback }}</p>
+                </div>
+                {% endif %}
+
+                {% if ans.question.explanation %}
+                <div class="mt-4 p-4 rounded-2xl bg-amber-50/70 border border-amber-200/70 text-sm space-y-1.5">
+                    <div class="flex items-center gap-2 text-amber-900 font-bold">
+                        <i class="fas fa-lightbulb text-amber-500 text-base"></i>
+                        <span>Reference Answer / Explanation</span>
+                    </div>
+                    <p class="text-gray-700 leading-relaxed pl-6">
+                        {{ ans.question.explanation }}
+                    </p>
+                </div>
+                {% endif %}
+            </div>
+            {% elif not ans.selected_option %}
             {% with item_category='unanswered' %}
             <div x-show="filter === 'all' || filter === '{{ item_category }}'"
                 class="bg-white rounded-3xl p-6 border border-gray-100 shadow-sm space-y-4 transition">
 
                 <!-- Question Header -->
                 <div class="flex items-start justify-between gap-3">
-                    <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
-                        <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
-                        {{ ans.question.text }}
-                    </h2>
+                    <div class="space-y-1.5">
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
+                            <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
+                            {{ ans.question.text }}
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-500">
+                            <span class="px-2 py-0.5 rounded bg-gray-100">{{ ans.question.get_difficulty_display }}</span>
+                            {% if ans.time_spent_seconds %}
+                            <span><i class="far fa-clock mr-1"></i>{{ ans.time_spent_seconds }}s</span>
+                            {% endif %}
+                        </div>
+                    </div>
                     <span
                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700 border border-amber-200/60 whitespace-nowrap">
                         <i class="fas fa-exclamation-triangle text-amber-500"></i> Skipped
                     </span>
                 </div>
+
+                {% if ans.question.image %}
+                <div>
+                    <img src="{{ ans.question.image.url }}" alt="Question diagram"
+                        class="max-h-64 rounded-2xl border border-gray-200 object-contain bg-gray-50 p-1" />
+                </div>
+                {% endif %}
 
                 <!-- Options Grid -->
                 <div class="space-y-2.5">
@@ -185,15 +374,30 @@
 
                 <!-- Question Header -->
                 <div class="flex items-start justify-between gap-3">
-                    <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
-                        <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
-                        {{ ans.question.text }}
-                    </h2>
+                    <div class="space-y-1.5">
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
+                            <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
+                            {{ ans.question.text }}
+                        </h2>
+                        <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-500">
+                            <span class="px-2 py-0.5 rounded bg-gray-100">{{ ans.question.get_difficulty_display }}</span>
+                            {% if ans.time_spent_seconds %}
+                            <span><i class="far fa-clock mr-1"></i>{{ ans.time_spent_seconds }}s</span>
+                            {% endif %}
+                        </div>
+                    </div>
                     <span
                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200/60 whitespace-nowrap">
                         <i class="fas fa-check-circle text-emerald-500"></i> Correct
                     </span>
                 </div>
+
+                {% if ans.question.image %}
+                <div>
+                    <img src="{{ ans.question.image.url }}" alt="Question diagram"
+                        class="max-h-64 rounded-2xl border border-gray-200 object-contain bg-gray-50 p-1" />
+                </div>
+                {% endif %}
 
                 <!-- Options Grid -->
                 <div class="space-y-2.5">

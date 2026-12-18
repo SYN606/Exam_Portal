@@ -101,6 +101,16 @@ UNFOLD = {
                     },
                     {
                         "title":
+                        _("Categories"),
+                        "icon":
+                        "category",
+                        "link":
+                        reverse_lazy("admin:exam_category_changelist"),
+                        "permission":
+                        lambda request: request.user.has_perm("exam.view_category"),
+                    },
+                    {
+                        "title":
                         _("Questions"),
                         "icon":
                         "quiz",
@@ -178,6 +188,17 @@ UNFOLD = {
                         "permission":
                         lambda request: request.user.has_perm(
                             "home.view_contactmessage"),
+                    },
+                    {
+                        "title":
+                        _("Audit Logs"),
+                        "icon":
+                        "history_edu",
+                        "link":
+                        reverse_lazy("admin:exam_adminauditlog_changelist"),
+                        "permission":
+                        lambda request: request.user.has_perm(
+                            "exam.view_adminauditlog"),
                     },
                 ],
             },

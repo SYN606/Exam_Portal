@@ -18,20 +18,25 @@ function examApp() {
   }
 
   const storageAnswersKey = `exam_answers_${participantId}`;
+  const storageTextAnswersKey = `exam_text_answers_${participantId}`;
   const storagePendingKey = `exam_pending_${participantId}`;
   const storageReviewKey = `exam_review_${participantId}`;
 
   const serverAnswers = parseJson(ds.savedAnswers, {});
+  const serverTextAnswers = parseJson(ds.savedTextAnswers, {});
   let localAnswers = {};
+  let localTextAnswers = {};
   let pendingAnswers = {};
   let reviewMap = {};
   try {
     localAnswers = JSON.parse(localStorage.getItem(storageAnswersKey) || '{}');
+    localTextAnswers = JSON.parse(localStorage.getItem(storageTextAnswersKey) || '{}');
     pendingAnswers = JSON.parse(localStorage.getItem(storagePendingKey) || '{}');
     reviewMap = JSON.parse(localStorage.getItem(storageReviewKey) || '{}');
   } catch (_) { }
 
   const mergedAnswers = Object.assign({}, serverAnswers, localAnswers, pendingAnswers);
+  const mergedTextAnswers = Object.assign({}, serverTextAnswers, localTextAnswers);
 
   const urls = {
     getQuestion: ds.urlGetQuestion || '',
@@ -42,12 +47,16 @@ function examApp() {
     result: ds.urlResult || '/',
   };
 
+  const proctoringEnabled = ds.proctoringEnabled !== 'false';
+  const configuredMaxWarnings = Number(ds.maxWarnings) || 3;
+
   return {
     currentIndex: 0,
     questions: parseJson(ds.questionIds, []),
     questionCache: cache,
     loadingQuestion: false,
     userAnswers: mergedAnswers,
+    userTextAnswers: mergedTextAnswers,
     pendingAnswers: pendingAnswers,
     markedForReview: reviewMap,
     participantId: participantId,
@@ -58,20 +67,23 @@ function examApp() {
     flushInterval: null,
     resizeCheckTimer: null,
     retryTimers: {},
+    textDebounceTimers: {},
     saveSeq: {},
     inFlightQuestions: {},
     pendingQuestionFetches: 0,
     _listeners: [],
+    questionEnteredAt: Date.now(),
+    proctoringEnabled: proctoringEnabled,
     warningCount: Number(ds.initialWarningCount) || 0,
-    maxWarnings: 3,
+    maxWarnings: configuredMaxWarnings,
     lastBlurTime: 0,
     lastWarningReason: '',
     showWarningModal: false,
     showMobilePalette: false,
     showSubmitModal: false,
     showLeaveModal: false,
-    fullscreenActive: false,
-    hasStartedFullscreen: false,
+    fullscreenActive: !proctoringEnabled,
+    hasStartedFullscreen: !proctoringEnabled,
     fullscreenError: '',
     isDark: document.documentElement.classList.contains('dark'),
     isSubmitting: false,
@@ -80,9 +92,13 @@ function examApp() {
     fontSizeLevel: 1,
     submitReason: 'Evaluating answers and finalizing your submission.',
 
+    get answeredCount() {
+      return this.questions.filter((q) => this.isAnswered(q.id)).length;
+    },
+
     get progressPercent() {
       if (!this.questions.length) return 0;
-      return Math.round((Object.keys(this.userAnswers).length / this.questions.length) * 100);
+      return Math.round((this.answeredCount / this.questions.length) * 100);
     },
 
     get questionTextClass() {
@@ -148,7 +164,7 @@ function examApp() {
     },
 
     isAnswered(questionId) {
-      return Boolean(this.userAnswers[questionId]);
+      return Boolean(this.userAnswers[questionId]) || Boolean((this.userTextAnswers[questionId] || '').trim());
     },
 
     isMarked(questionId) {
@@ -192,6 +208,7 @@ function examApp() {
     persistLocal() {
       try {
         localStorage.setItem(storageAnswersKey, JSON.stringify(this.userAnswers));
+        localStorage.setItem(storageTextAnswersKey, JSON.stringify(this.userTextAnswers));
         localStorage.setItem(storagePendingKey, JSON.stringify(this.pendingAnswers));
       } catch (_) { }
     },
@@ -199,6 +216,7 @@ function examApp() {
     clearLocalStorage() {
       try {
         localStorage.removeItem(storageAnswersKey);
+        localStorage.removeItem(storageTextAnswersKey);
         localStorage.removeItem(storagePendingKey);
         localStorage.removeItem(storageReviewKey);
       } catch (_) { }
@@ -213,9 +231,34 @@ function examApp() {
       this.saveAnswerAjax(qid, optionId);
     },
 
+    updateTextAnswer(value) {
+      const qid = this.currentQuestion.id;
+      if (!qid) return;
+      this.userTextAnswers[qid] = value;
+      this.persistLocal();
+      if (this.textDebounceTimers[qid]) {
+        clearTimeout(this.textDebounceTimers[qid]);
+      }
+      this.saveStatus = 'saving';
+      this.textDebounceTimers[qid] = setTimeout(() => {
+        delete this.textDebounceTimers[qid];
+        this.saveAnswerAjax(qid, null, 0, value);
+      }, 600);
+    },
+
     clearResponse() {
       const qid = this.currentQuestion.id;
-      if (!qid || !this.userAnswers[qid]) return;
+      if (!qid || !this.isAnswered(qid)) return;
+      if (this.currentQuestion.question_type === 'DESCRIPTIVE') {
+        if (this.textDebounceTimers[qid]) {
+          clearTimeout(this.textDebounceTimers[qid]);
+          delete this.textDebounceTimers[qid];
+        }
+        delete this.userTextAnswers[qid];
+        this.persistLocal();
+        this.saveAnswerAjax(qid, null, 0, '');
+        return;
+      }
       delete this.userAnswers[qid];
       this.pendingAnswers[qid] = null;
       this.persistLocal();
@@ -228,9 +271,17 @@ function examApp() {
       }
     },
 
+    consumeTimeDelta() {
+      const now = Date.now();
+      const delta = Math.max(0, Math.round((now - (this.questionEnteredAt || now)) / 1000));
+      this.questionEnteredAt = now;
+      return delta;
+    },
+
     goToQuestion(idx) {
       if (idx < 0 || idx >= this.questions.length) return;
       this.currentIndex = idx;
+      this.questionEnteredAt = Date.now();
       const meta = this.questions[idx];
       if (!meta || this.questionCache[meta.id] || this.inFlightQuestions[meta.id]) return;
 
@@ -269,7 +320,7 @@ function examApp() {
         });
     },
 
-    saveAnswerAjax(qid, optId, attempt = 0) {
+    saveAnswerAjax(qid, optId, attempt = 0, textAnswer = undefined) {
       if (this.retryTimers[qid]) {
         clearTimeout(this.retryTimers[qid]);
         delete this.retryTimers[qid];
@@ -282,17 +333,23 @@ function examApp() {
         return Promise.resolve();
       }
       this.saveStatus = 'saving';
+      const payload = {
+        participant_id: this.participantId,
+        question_id: qid,
+        time_spent_delta: this.consumeTimeDelta(),
+      };
+      if (textAnswer !== undefined) {
+        payload.text_answer = textAnswer;
+      } else {
+        payload.selected_option = optId;
+      }
       return fetch(urls.saveAnswer, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           'X-CSRFToken': this.csrfToken,
         },
-        body: JSON.stringify({
-          participant_id: this.participantId,
-          question_id: qid,
-          selected_option: optId,
-        }),
+        body: JSON.stringify(payload),
       })
         .then((res) => {
           if (!res.ok) {
@@ -321,7 +378,7 @@ function examApp() {
             this.retryTimers[qid] = setTimeout(() => {
               delete this.retryTimers[qid];
               if (this.saveSeq[qid] === seq && !this.isSubmitting) {
-                this.saveAnswerAjax(qid, optId, attempt + 1);
+                this.saveAnswerAjax(qid, optId, attempt + 1, textAnswer);
               }
             }, 1500);
           } else {
@@ -351,6 +408,8 @@ function examApp() {
       if (this.resizeCheckTimer) { clearTimeout(this.resizeCheckTimer); this.resizeCheckTimer = null; }
       Object.values(this.retryTimers).forEach((t) => clearTimeout(t));
       this.retryTimers = {};
+      Object.values(this.textDebounceTimers).forEach((t) => clearTimeout(t));
+      this.textDebounceTimers = {};
       this._listeners.forEach(([target, event, handler]) => {
         target.removeEventListener(event, handler);
       });
@@ -401,8 +460,11 @@ function examApp() {
         },
         body: JSON.stringify({
           answers: this.userAnswers,
+          text_answers: this.userTextAnswers,
           participant_id: this.participantId,
           reason: reason,
+          final_question_id: this.currentQuestion.id,
+          time_spent_delta: this.consumeTimeDelta(),
         }),
       })
         .then((res) => res.json())
@@ -420,7 +482,7 @@ function examApp() {
     },
 
     handleSuspiciousActivity(reason, immediate = false) {
-      if (this.isSubmitting) return;
+      if (this.isSubmitting || !this.proctoringEnabled) return;
 
       const now = Date.now();
       if (!immediate && now - this.lastBlurTime < 1500) return;
@@ -500,7 +562,8 @@ function examApp() {
         return;
       }
 
-      if (this.fullscreenActive && !this.showWarningModal && !this.showSubmitModal && !this.showLeaveModal && !this.showMobilePalette) {
+      const isTypingTarget = e.target && (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'INPUT');
+      if (!isTypingTarget && this.fullscreenActive && !this.showWarningModal && !this.showSubmitModal && !this.showLeaveModal && !this.showMobilePalette) {
         if (e.key === 'ArrowRight' && this.currentIndex + 1 < this.questions.length) {
           this.goToQuestion(this.currentIndex + 1);
         } else if (e.key === 'ArrowLeft' && this.currentIndex > 0) {
@@ -520,6 +583,7 @@ function examApp() {
     },
 
     init() {
+      this.questionEnteredAt = Date.now();
       this.timerInterval = setInterval(() => {
         this.timeLeft--;
         if (this.timeLeft < 0) {
@@ -528,59 +592,61 @@ function examApp() {
         }
       }, 1000);
 
-      const onFullscreenChange = () => {
-        const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
-        this.fullscreenActive = Boolean(fsEl);
-        if (!fsEl && this.hasStartedFullscreen && !this.isSubmitting) {
-          this.handleSuspiciousActivity('Exited fullscreen mode.', false);
-        }
-      };
-      this.addManagedListener(document, 'fullscreenchange', onFullscreenChange);
-      this.addManagedListener(document, 'webkitfullscreenchange', onFullscreenChange);
+      if (this.proctoringEnabled) {
+        const onFullscreenChange = () => {
+          const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+          this.fullscreenActive = Boolean(fsEl);
+          if (!fsEl && this.hasStartedFullscreen && !this.isSubmitting) {
+            this.handleSuspiciousActivity('Exited fullscreen mode.', false);
+          }
+        };
+        this.addManagedListener(document, 'fullscreenchange', onFullscreenChange);
+        this.addManagedListener(document, 'webkitfullscreenchange', onFullscreenChange);
 
-      this.addManagedListener(document, 'visibilitychange', () => {
-        if (document.hidden && this.hasStartedFullscreen) {
-          this.handleSuspiciousActivity('Tab switch detected.', false);
-        }
-      });
+        this.addManagedListener(document, 'visibilitychange', () => {
+          if (document.hidden && this.hasStartedFullscreen) {
+            this.handleSuspiciousActivity('Tab switch detected.', false);
+          }
+        });
 
-      this.addManagedListener(window, 'blur', () => {
-        if (this.hasStartedFullscreen) {
-          this.handleSuspiciousActivity('Window focus lost.', false);
-        }
-      });
+        this.addManagedListener(window, 'blur', () => {
+          if (this.hasStartedFullscreen) {
+            this.handleSuspiciousActivity('Window focus lost.', false);
+          }
+        });
 
-      const DEVTOOLS_THRESHOLD = 200;
-      if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
-        this.addManagedListener(window, 'resize', () => {
-          if (this.isSubmitting || !this.hasStartedFullscreen || !this.fullscreenActive) return;
-          if (this.resizeCheckTimer) clearTimeout(this.resizeCheckTimer);
-          this.resizeCheckTimer = setTimeout(() => {
-            if (this.isSubmitting || !this.fullscreenActive) return;
-            const widthDiff = window.outerWidth - window.innerWidth > DEVTOOLS_THRESHOLD;
-            const heightDiff = window.outerHeight - window.innerHeight > DEVTOOLS_THRESHOLD;
-            if (widthDiff || heightDiff) {
-              this.handleSuspiciousActivity('Developer tools window opened.', true);
-            }
-          }, 300);
+        const DEVTOOLS_THRESHOLD = 200;
+        if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) {
+          this.addManagedListener(window, 'resize', () => {
+            if (this.isSubmitting || !this.hasStartedFullscreen || !this.fullscreenActive) return;
+            if (this.resizeCheckTimer) clearTimeout(this.resizeCheckTimer);
+            this.resizeCheckTimer = setTimeout(() => {
+              if (this.isSubmitting || !this.fullscreenActive) return;
+              const widthDiff = window.outerWidth - window.innerWidth > DEVTOOLS_THRESHOLD;
+              const heightDiff = window.outerHeight - window.innerHeight > DEVTOOLS_THRESHOLD;
+              if (widthDiff || heightDiff) {
+                this.handleSuspiciousActivity('Developer tools window opened.', true);
+              }
+            }, 300);
+          });
+        }
+
+        this.devtoolsCheckInterval = setInterval(() => {
+          if (this.isSubmitting || !this.hasStartedFullscreen) return;
+          const start = performance.now();
+          debugger;
+          if (performance.now() - start > 100) {
+            clearInterval(this.devtoolsCheckInterval);
+            this.handleSuspiciousActivity('Developer tools debugger detected.', true);
+          }
+        }, 1500);
+
+        const preventDefaultHandler = (e) => e.preventDefault();
+        this.addManagedListener(document, 'contextmenu', preventDefaultHandler);
+        ['copy', 'cut', 'paste', 'selectstart', 'dragstart'].forEach((evt) => {
+          this.addManagedListener(document, evt, preventDefaultHandler);
         });
       }
-
-      this.devtoolsCheckInterval = setInterval(() => {
-        if (this.isSubmitting || !this.hasStartedFullscreen) return;
-        const start = performance.now();
-        debugger;
-        if (performance.now() - start > 100) {
-          clearInterval(this.devtoolsCheckInterval);
-          this.handleSuspiciousActivity('Developer tools debugger detected.', true);
-        }
-      }, 1500);
-
-      const preventDefaultHandler = (e) => e.preventDefault();
-      this.addManagedListener(document, 'contextmenu', preventDefaultHandler);
-      ['copy', 'cut', 'paste', 'selectstart', 'dragstart'].forEach((evt) => {
-        this.addManagedListener(document, evt, preventDefaultHandler);
-      });
 
       this.addManagedListener(window, 'beforeunload', (e) => {
         if (!this.isSubmitting) {

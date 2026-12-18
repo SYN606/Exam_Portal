@@ -57,13 +57,38 @@ class SaveAnswerView(LoginRequiredMixin, View):
 
             question = Question.objects.get(id=data.get("question_id"),
                                             exam=exam)
+            max_secs = exam.duration * 60
+            try:
+                delta = max(0, min(int(data.get("time_spent_delta", 0) or 0), max_secs))
+            except (ValueError, TypeError):
+                delta = 0
+
+            if question.question_type == Question.QuestionType.DESCRIPTIVE:
+                raw_text = data.get("text_answer")
+                text_val = str(raw_text)[:20000] if raw_text is not None else ""
+                answer_obj, _ = ParticipantAnswer.objects.get_or_create(
+                    participant=participant, question=question)
+                answer_obj.selected_option = None
+                answer_obj.text_answer = text_val
+                if delta > 0:
+                    answer_obj.time_spent_seconds = min(
+                        max_secs, (answer_obj.time_spent_seconds or 0) + delta)
+                answer_obj.save(update_fields=[
+                    "selected_option", "text_answer", "time_spent_seconds",
+                    "answered_at"
+                ])
+                return JsonResponse(
+                    {"message": "saved" if text_val.strip() else "cleared"})
+
             selected_opt_id = data.get("selected_option")
             if selected_opt_id in (None, ""):
                 answer_obj, _ = ParticipantAnswer.objects.get_or_create(
                     participant=participant, question=question)
                 answer_obj.selected_option = None
+                if delta > 0:
+                    answer_obj.time_spent_seconds = min(max_secs, (answer_obj.time_spent_seconds or 0) + delta)
                 answer_obj.save(
-                    update_fields=["selected_option", "answered_at"])
+                    update_fields=["selected_option", "time_spent_seconds", "answered_at"])
                 return JsonResponse({"message": "cleared"})
 
             option = Option.objects.get(id=selected_opt_id, question=question)
@@ -72,7 +97,9 @@ class SaveAnswerView(LoginRequiredMixin, View):
                 participant=participant, question=question)
 
             answer_obj.selected_option = option
-            answer_obj.save(update_fields=["selected_option", "answered_at"])
+            if delta > 0:
+                answer_obj.time_spent_seconds = min(max_secs, (answer_obj.time_spent_seconds or 0) + delta)
+            answer_obj.save(update_fields=["selected_option", "time_spent_seconds", "answered_at"])
             return JsonResponse({"message": "saved"})
 
         except (
@@ -126,6 +153,11 @@ class SubmitExamView(LoginRequiredMixin, View):
                 return JsonResponse({"error": err}, status=400)
 
             answers = data.get("answers", {})
+            if not isinstance(answers, dict):
+                answers = {}
+            text_answers = data.get("text_answers", {})
+            if not isinstance(text_answers, dict):
+                text_answers = {}
             answer_qs = list(
                 ParticipantAnswer.objects.select_for_update().filter(
                     participant=participant).select_related(
@@ -148,7 +180,19 @@ class SubmitExamView(LoginRequiredMixin, View):
 
             attempted = 0
             to_update = []
+            text_to_update = []
             for ans in answer_qs:
+                if ans.question.question_type == Question.QuestionType.DESCRIPTIVE:
+                    qid_str = str(ans.question_id)
+                    if qid_str in text_answers:
+                        new_text = str(text_answers.get(qid_str) or "")[:20000]
+                        if ans.text_answer != new_text:
+                            ans.text_answer = new_text
+                            text_to_update.append(ans)
+                    if (ans.text_answer or "").strip():
+                        attempted += 1
+                    continue
+
                 selected_option_id = answers.get(str(ans.question_id))
                 if selected_option_id in (None, ""):
                     if ans.selected_option_id is not None:
@@ -175,6 +219,23 @@ class SubmitExamView(LoginRequiredMixin, View):
             if to_update:
                 ParticipantAnswer.objects.bulk_update(to_update,
                                                       ["selected_option"])
+            if text_to_update:
+                ParticipantAnswer.objects.bulk_update(text_to_update,
+                                                      ["text_answer"])
+
+            final_qid = data.get("final_question_id")
+            if final_qid:
+                try:
+                    max_secs = participant.exam.duration * 60
+                    final_delta = max(0, min(int(data.get("time_spent_delta", 0) or 0), max_secs))
+                    if final_delta > 0:
+                        for ans in answer_qs:
+                            if ans.question_id == int(final_qid):
+                                ans.time_spent_seconds = min(max_secs, (ans.time_spent_seconds or 0) + final_delta)
+                                ans.save(update_fields=["time_spent_seconds"])
+                                break
+                except (ValueError, TypeError):
+                    pass
 
             participant.is_submitted = True
             participant.submitted_at = now
@@ -238,6 +299,12 @@ class RecordWarningView(LoginRequiredMixin, View):
                     f"/exam/result/{participant.uuid}/",
                 })
 
+            if not participant.exam.proctoring_enabled:
+                return JsonResponse({
+                    "warning_count": participant.warning_count,
+                    "auto_submitted": False,
+                })
+
             reason = str(
                 data.get("reason") or "Suspicious activity detected.")[:200]
             immediate = bool(data.get("immediate", False))
@@ -256,7 +323,14 @@ class RecordWarningView(LoginRequiredMixin, View):
                 reason,
             )
 
-            if immediate or participant.warning_count >= MAX_PROCTORING_WARNINGS:
+            if not participant.exam.proctoring_enabled:
+                return JsonResponse({
+                    "warning_count": participant.warning_count,
+                    "auto_submitted": False,
+                })
+
+            max_warnings = max(1, participant.exam.max_warnings or MAX_PROCTORING_WARNINGS)
+            if immediate or participant.warning_count >= max_warnings:
                 participant.is_submitted = True
                 participant.submitted_at = now
                 participant.save(update_fields=[
@@ -316,17 +390,33 @@ class GetQuestionView(LoginRequiredMixin, View):
             question = Question.objects.prefetch_related("options").get(
                 id=data.get("question_id"), exam=exam)
 
-            rng = random.Random(
-                f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{question.pk}"
-            )
-            options = list(question.options.all())
-            rng.shuffle(options)
+            if question.question_type == Question.QuestionType.DESCRIPTIVE:
+                options = []
+            elif question.question_type == Question.QuestionType.TRUE_FALSE:
+                options = sorted(
+                    question.options.all(),
+                    key=lambda o: (0 if o.text.strip().lower() == "true" else 1, o.pk),
+                )
+            else:
+                rng = random.Random(
+                    f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{question.pk}"
+                )
+                options = list(question.options.all())
+                rng.shuffle(options)
 
             return JsonResponse({
                 "id":
                 question.pk,
+                "question_type":
+                question.question_type,
+                "question_type_label":
+                question.get_question_type_display(),
                 "text":
                 question.text,
+                "difficulty":
+                question.get_difficulty_display(),
+                "image_url":
+                question.image.url if question.image else None,
                 "options": [{
                     "id": opt.pk,
                     "text": opt.text

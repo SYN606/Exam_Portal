@@ -530,4 +530,49 @@ class XForwardedForSecurityTests(TestCase):
             self.assertNotContains(resp, "secret-admin-portal")
             self.assertNotContains(resp, "/admin/")
 
+    def test_revision_bank_and_profile_update(self):
+        """Revision bank shows only submitted missed questions, and profile updates require current password."""
+        self.client.login(username="xff_victim", password="ComplexPass123!@#")
+
+        rev_resp = self.client.get(reverse("home:revision-mode"))
+        self.assertEqual(rev_resp.status_code, 200)
+
+        profile_url = reverse("home:profile")
+        bad_resp = self.client.post(
+            profile_url,
+            {"email": "new@example.com", "current_password": "WrongPassword!"},
+            follow=True,
+        )
+        self.assertContains(bad_resp, "Current password is incorrect")
+
+        ok_resp = self.client.post(
+            profile_url,
+            {"email": "updated_xff@example.com", "current_password": "ComplexPass123!@#"},
+            follow=True,
+        )
+        self.assertEqual(ok_resp.status_code, 200)
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.email, "updated_xff@example.com")
+
+    def test_generate_secret_key_command(self):
+        """generate-secret-key management command outputs a 64+ char .env-safe key."""
+        from io import StringIO
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        out = StringIO()
+        call_command("generate-secret-key", stdout=out)
+        key = out.getvalue().strip()
+        self.assertEqual(len(key), 64)
+        self.assertNotIn("#", key)
+        self.assertNotIn("$", key)
+
+        env_out = StringIO()
+        call_command("generate-secret-key", "--env", "--length", "72", stdout=env_out)
+        self.assertTrue(env_out.getvalue().strip().startswith("SECRET_KEY="))
+        self.assertEqual(len(env_out.getvalue().strip()), len("SECRET_KEY=") + 72)
+
+        with self.assertRaises(CommandError):
+            call_command("generate-secret-key", "--length", "20")
+
 

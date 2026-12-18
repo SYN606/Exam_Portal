@@ -1,7 +1,11 @@
 import logging
 from django.shortcuts import render, redirect
 from django.views import View
-from django.contrib.auth import login as auth_login, logout as auth_logout, authenticate
+from django.contrib.auth import login as auth_login, logout as auth_logout, authenticate, update_session_auth_hash
+from django.contrib.auth.mixins import LoginRequiredMixin
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.contrib import messages
 from django.core.cache import cache
 
@@ -229,3 +233,72 @@ class SecurityResetPasswordView(View):
                     })
 
         return redirect("home:login")
+
+
+class ProfileView(LoginRequiredMixin, View):
+    """Allow authenticated users to update email, password, and security recovery."""
+
+    template_name = "profile.html"
+
+    def get(self, request):
+        return render(
+            request,
+            self.template_name,
+            {"questions": User.SecurityQuestion.choices},
+        )
+
+    def post(self, request):
+        user = request.user
+        current_password = request.POST.get("current_password", "")
+        if not current_password or not user.check_password(current_password):
+            messages.error(request, "Current password is incorrect.")
+            return render(
+                request,
+                self.template_name,
+                {"questions": User.SecurityQuestion.choices},
+            )
+
+        email = request.POST.get("email", "").strip()
+        new_password = request.POST.get("new_password", "")
+        confirm_password = request.POST.get("confirm_password", "")
+        security_question = request.POST.get("security_question", "").strip()
+        security_answer = request.POST.get("security_answer", "").strip()
+
+        if email and email != user.email:
+            try:
+                validate_email(email)
+            except ValidationError:
+                messages.error(request, "Please enter a valid email address.")
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
+                messages.error(request, "That email address is already in use.")
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            user.email = email
+
+        if new_password:
+            if new_password != confirm_password:
+                messages.error(request, "New passwords do not match.")
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            try:
+                validate_password(new_password, user=user)
+            except ValidationError as exc:
+                for err in exc.messages:
+                    messages.error(request, err)
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            user.set_password(new_password)
+
+        if bool(security_question) != bool(security_answer):
+            messages.error(request, "Please provide both a security question and an answer to update recovery settings.")
+            return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+
+        if security_question and security_answer:
+            valid_keys = {k for k, _ in User.SecurityQuestion.choices}
+            if security_question in valid_keys:
+                user.security_question = security_question
+                user.set_security_answer(security_answer)
+
+        user.save()
+        if new_password:
+            update_session_auth_hash(request, user)
+        messages.success(request, "Profile settings updated successfully.")
+        return redirect("home:profile")

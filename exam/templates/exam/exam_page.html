@@ -25,8 +25,11 @@
     data-csrf-token="{{ csrf_token }}"
     data-remaining-seconds="{{ remaining_seconds }}"
     data-initial-warning-count="{{ initial_warning_count|default:0 }}"
+    data-proctoring-enabled="{% if proctoring_enabled %}true{% else %}false{% endif %}"
+    data-max-warnings="{{ max_warnings|default:3 }}"
     data-initial-question="{{ initial_question_json }}"
     data-saved-answers="{{ saved_answers }}"
+    data-saved-text-answers="{{ saved_text_answers|default:'{}' }}"
     data-question-ids="{{ question_ids_json }}"
     data-url-get-question="{% url 'exam:get_question' %}"
     data-url-save-answer="{% url 'exam:save_answer' %}"
@@ -118,7 +121,7 @@
             </div>
             <div class="grid grid-cols-3 gap-2.5 text-xs font-semibold">
                 <div class="p-3 rounded-2xl bg-emerald-50 text-emerald-700 dark:text-emerald-300">
-                    <span class="block text-lg font-extrabold" x-text="Object.keys(userAnswers).length"></span>
+                    <span class="block text-lg font-extrabold" x-text="answeredCount"></span>
                     Answered
                 </div>
                 <div class="p-3 rounded-2xl bg-purple-50 text-purple-700 dark:text-purple-300">
@@ -127,7 +130,7 @@
                 </div>
                 <div class="p-3 rounded-2xl bg-amber-50 text-amber-700 dark:text-amber-300">
                     <span class="block text-lg font-extrabold"
-                        x-text="Math.max(0, questions.length - Object.keys(userAnswers).length)"></span>
+                        x-text="Math.max(0, questions.length - answeredCount)"></span>
                     Unanswered
                 </div>
             </div>
@@ -158,8 +161,8 @@
                 x-text="lastWarningReason || 'Suspicious activity was detected and logged.'"></p>
             <div class="bg-red-50 text-red-700 font-semibold p-3.5 rounded-2xl mb-4 text-sm">
                 <span x-text="'Warning ' + warningCount + ' of ' + maxWarnings"></span>
-                <p class="text-xs font-normal mt-1 text-red-600">Your exam will be automatically submitted upon the 3rd
-                    warning.</p>
+                <p class="text-xs font-normal mt-1 text-red-600"
+                    x-text="'Your exam will be automatically submitted upon warning #' + maxWarnings + '.'"></p>
             </div>
             <button @click="showWarningModal = false; enterFullscreen()"
                 class="w-full bg-red-600 text-white font-semibold py-3 rounded-xl hover:bg-red-700 transition shadow">
@@ -185,9 +188,13 @@
         <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
             <div class="space-y-1">
                 <div class="flex flex-wrap items-center gap-2">
-                    <span
+                    <span x-show="proctoringEnabled"
                         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-sm text-yellow-300 border border-white/20">
                         <i class="fas fa-shield-alt"></i> Proctored Fullscreen
+                    </span>
+                    <span x-show="!proctoringEnabled" x-cloak
+                        class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-white/20 backdrop-blur-sm text-emerald-200 border border-white/20">
+                        <i class="fas fa-book-open"></i> Practice Mode
                     </span>
                     <span
                         class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-white/15 text-indigo-100">
@@ -219,7 +226,8 @@
                 </button>
 
                 <!-- Warnings Badge -->
-                <span :class="warningCount >= 2 ? 'bg-red-500 text-white animate-pulse' : 'bg-yellow-400 text-gray-900'"
+                <span x-show="proctoringEnabled"
+                    :class="warningCount >= Math.max(1, maxWarnings - 1) ? 'bg-red-500 text-white animate-pulse' : 'bg-yellow-400 text-gray-900'"
                     class="inline-flex items-center px-3 py-1.5 rounded-xl text-xs font-bold transition shadow-xs"
                     x-text="'Warnings: ' + warningCount + ' / ' + maxWarnings">
                 </span>
@@ -241,20 +249,17 @@
             </div>
         </div>
 
-        <div
-            class="mt-3 bg-yellow-100 text-yellow-900 dark:text-yellow-200 p-3 rounded-2xl text-xs sm:text-sm font-semibold flex items-start gap-2">
-            <i class="fas fa-info-circle text-yellow-700 dark:text-yellow-400 mt-0.5"></i>
-            <div>
-                Fullscreen is enforced. Exiting fullscreen or switching tabs is limited to 3 warnings before
-                auto-submission. Developer Tools, Inspect mode, Print, right-click, and copy/paste shortcuts are
-                blocked.
-            </div>
+        <div x-show="proctoringEnabled"
+            class="mt-3 bg-yellow-100 text-yellow-900 dark:text-yellow-200 px-3.5 py-2.5 rounded-2xl text-xs font-semibold flex items-center gap-2">
+            <i class="fas fa-shield-alt text-yellow-700 dark:text-yellow-400 shrink-0"></i>
+            <span
+                x-text="'Proctored mode active: exiting fullscreen or switching tabs is limited to ' + maxWarnings + ' warnings before auto-submission. DevTools, print, and copy/paste are blocked.'"></span>
         </div>
 
         <!-- LIVE COMPLETION PROGRESS BAR -->
         <div class="mt-3">
             <div class="flex items-center justify-between text-[11px] font-semibold text-indigo-100 mb-1">
-                <span x-text="Object.keys(userAnswers).length + ' of ' + questions.length + ' answered'"></span>
+                <span x-text="answeredCount + ' of ' + questions.length + ' answered'"></span>
                 <span x-text="progressPercent + '%'"></span>
             </div>
             <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
@@ -288,6 +293,12 @@
                             x-text="currentQuestion.text"></h2>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
+                        <span x-show="currentQuestion.question_type_label" x-cloak
+                            class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-purple-50 text-purple-700 whitespace-nowrap"
+                            x-text="currentQuestion.question_type_label"></span>
+                        <span x-show="currentQuestion.difficulty" x-cloak
+                            class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-amber-50 text-amber-700 whitespace-nowrap"
+                            x-text="currentQuestion.difficulty"></span>
                         <span
                             class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-50 text-emerald-700 whitespace-nowrap">
                             +{{ exam.marks_per_question }}{% if exam.negative_marks %} / -{{ exam.negative_marks }}{% endif %}
@@ -299,8 +310,15 @@
                     </div>
                 </div>
 
-                <!-- OPTIONS LIST -->
-                <div class="space-y-3">
+                <!-- OPTIONAL QUESTION IMAGE -->
+                <div x-show="currentQuestion.image_url" x-cloak class="mb-5">
+                    <img :src="currentQuestion.image_url" alt="Question diagram"
+                        class="max-h-72 rounded-2xl border border-gray-200 object-contain mx-auto bg-gray-50 p-1" />
+                </div>
+
+                <!-- OPTIONS LIST (MCQ & TRUE/FALSE) -->
+                <div x-show="currentQuestion.question_type !== 'DESCRIPTIVE'"
+                    :class="currentQuestion.question_type === 'TRUE_FALSE' ? 'grid grid-cols-1 sm:grid-cols-2 gap-3' : 'space-y-3'">
                     <template x-for="(opt, optIdx) in currentQuestion.options" :key="opt.id">
                         <label
                             :class="userAnswers[currentQuestion.id] == opt.id ? 'border-indigo-600 bg-indigo-50/60 ring-2 ring-indigo-500/20 shadow-sm' : 'border-gray-200 hover:bg-gray-50/80'"
@@ -320,6 +338,22 @@
                     </template>
                 </div>
 
+                <!-- DESCRIPTIVE ANSWER BOX -->
+                <div x-show="currentQuestion.question_type === 'DESCRIPTIVE'" x-cloak class="space-y-2.5">
+                    <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500">
+                        Your Written Answer
+                    </label>
+                    <textarea rows="7"
+                        :value="userTextAnswers[currentQuestion.id] || ''"
+                        @input="updateTextAnswer($event.target.value)"
+                        placeholder="Type your detailed answer here..."
+                        class="w-full p-4 rounded-2xl border border-gray-200 bg-gray-50 text-gray-800 text-sm sm:text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-600 transition resize-y select-text"></textarea>
+                    <div class="flex items-center justify-between text-xs text-gray-400">
+                        <span>Answers are automatically saved as you type.</span>
+                        <span x-text="(userTextAnswers[currentQuestion.id] || '').length + ' characters'"></span>
+                    </div>
+                </div>
+
                 <!-- ACTION BUTTONS (Desktop) -->
                 <div class="hidden lg:flex items-center justify-between pt-6 border-t border-gray-100 gap-3">
                     <div class="flex items-center gap-2">
@@ -337,12 +371,6 @@
                     </div>
 
                     <div class="flex items-center gap-3">
-                        <button type="button" @click="clearResponse()" x-show="isAnswered(currentQuestion.id)" x-cloak
-                            aria-label="Clear response"
-                            class="px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 rounded-xl flex items-center gap-1">
-                            <i class="fas fa-eraser"></i>
-                        </button>
-
                         <button type="button" @click="toggleMarkForReview()"
                             :class="isMarked(currentQuestion.id) ? 'bg-purple-600 text-white border-purple-600' : 'bg-purple-50 text-purple-700 border-purple-200 hover:bg-purple-100'"
                             class="px-4 py-2.5 text-sm font-semibold border rounded-xl transition flex items-center gap-2">
@@ -351,13 +379,25 @@
                                 for Review</span>
                         </button>
 
-                        <button @click="saveAndNext()"
-                            class="px-6 py-2.5 bg-emerald-600 text-white font-semibold text-sm rounded-xl hover:bg-emerald-700 transition shadow-sm flex items-center gap-2">
-                            <span x-text="currentIndex + 1 === questions.length ? 'Last Question' : 'Save & Next'">Save
+                        <button @click="currentIndex + 1 === questions.length ? (showSubmitModal = true) : saveAndNext()"
+                            :class="currentIndex + 1 === questions.length ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'"
+                            class="px-6 py-2.5 text-white font-semibold text-sm rounded-xl transition shadow-sm flex items-center gap-2">
+                            <span x-text="currentIndex + 1 === questions.length ? 'Review & Submit' : 'Save & Next'">Save
                                 &amp; Next</span>
-                            <i class="fas fa-arrow-right text-xs"></i>
+                            <i class="fas text-xs"
+                                :class="currentIndex + 1 === questions.length ? 'fa-paper-plane' : 'fa-arrow-right'"></i>
                         </button>
                     </div>
+                </div>
+
+                <!-- Keyboard Shortcuts Hint (Desktop) -->
+                <div class="hidden lg:flex flex-wrap items-center justify-between gap-2 pt-3 text-[11px] text-gray-400">
+                    <div class="flex flex-wrap items-center gap-3">
+                        <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">1-4</kbd> / <kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">A-D</kbd> Select</span>
+                        <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">←</kbd> <kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">→</kbd> Navigate</span>
+                        <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">M</kbd> Mark</span>
+                    </div>
+                    <span>Auto-saved</span>
                 </div>
             </div>
 
@@ -376,7 +416,7 @@
                 <div class="flex items-center justify-between mb-2">
                     <h3 class="font-bold text-gray-800 text-sm">Question Palette</h3>
                     <span class="text-xs text-gray-400 font-semibold"
-                        x-text="Object.keys(userAnswers).length + ' / ' + questions.length"></span>
+                        x-text="answeredCount + ' / ' + questions.length"></span>
                 </div>
 
                 <!-- Palette Filter Pills -->
@@ -402,22 +442,22 @@
                 </div>
             </div>
 
-            <div class="pt-3 border-t border-gray-100 text-xs space-y-2 text-gray-600">
+            <div class="pt-3 border-t border-gray-100 grid grid-cols-2 gap-2 text-xs text-gray-600">
                 <div class="flex items-center gap-2">
-                    <span class="w-3.5 h-3.5 rounded bg-emerald-500"></span>
+                    <span class="w-3.5 h-3.5 rounded bg-emerald-500 shrink-0"></span>
                     <span>Answered</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span class="w-3.5 h-3.5 rounded bg-white border border-gray-300 dark:border-gray-600"></span>
+                    <span class="w-3.5 h-3.5 rounded bg-white border border-gray-300 dark:border-gray-600 shrink-0"></span>
                     <span>Unattempted</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span class="w-3.5 h-3.5 rounded bg-purple-600"></span>
-                    <span>Marked for Review</span>
+                    <span class="w-3.5 h-3.5 rounded bg-purple-600 shrink-0"></span>
+                    <span>Marked</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span class="w-3.5 h-3.5 rounded bg-indigo-600"></span>
-                    <span>Current Question</span>
+                    <span class="w-3.5 h-3.5 rounded bg-indigo-600 shrink-0"></span>
+                    <span>Current</span>
                 </div>
             </div>
 
@@ -434,7 +474,7 @@
                 <div>
                     <h3 class="font-bold text-gray-900 text-base">Question Palette</h3>
                     <p class="text-xs text-gray-500"
-                        x-text="Object.keys(userAnswers).length + ' / ' + questions.length + ' Answered'"></p>
+                        x-text="answeredCount + ' / ' + questions.length + ' Answered'"></p>
                 </div>
                 <button @click="showMobilePalette = false"
                     class="h-9 w-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center">
@@ -494,10 +534,11 @@
                 <i class="fas fa-bookmark"></i>
             </button>
 
-            <button @click="saveAndNext()"
-                class="px-4 py-2.5 bg-emerald-600 text-white font-semibold text-xs rounded-xl flex items-center gap-1.5 shadow-xs">
-                <span>Next</span>
-                <i class="fas fa-arrow-right"></i>
+            <button @click="currentIndex + 1 === questions.length ? (showSubmitModal = true) : saveAndNext()"
+                :class="currentIndex + 1 === questions.length ? 'bg-indigo-600' : 'bg-emerald-600'"
+                class="px-4 py-2.5 text-white font-semibold text-xs rounded-xl flex items-center gap-1.5 shadow-xs">
+                <span x-text="currentIndex + 1 === questions.length ? 'Submit' : 'Next'">Next</span>
+                <i class="fas" :class="currentIndex + 1 === questions.length ? 'fa-paper-plane' : 'fa-arrow-right'"></i>
             </button>
         </div>
     </div>

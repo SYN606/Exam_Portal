@@ -6,7 +6,7 @@ from typing import Any
 from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
-from django.db.models import Count, Max, QuerySet
+from django.db.models import Avg, Count, Max, Q, QuerySet
 from django.forms.models import BaseInlineFormSet
 from django.http import HttpRequest, HttpResponse, HttpResponseRedirect
 from django.shortcuts import get_object_or_404, redirect, render
@@ -16,7 +16,8 @@ from django.utils.html import format_html, format_html_join
 from unfold.admin import ModelAdmin, TabularInline
 from unfold.decorators import display
 
-from .models import Exam, Option, Participant, Question
+from home.utils import get_client_ip
+from .models import AdminAuditLog, Category, Exam, Option, Participant, ParticipantAnswer, Question
 
 logger = logging.getLogger(__name__)
 MAX_CSV_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
@@ -32,6 +33,60 @@ def _sanitize_csv_cell(value: Any) -> str:
 
 def _is_admin(user: Any) -> bool:
     return bool(user.is_superuser or getattr(user, "role", "") == "ADMIN")
+
+
+def _log_admin_action(
+    request: HttpRequest,
+    action: str,
+    target_model: str = "",
+    target_id: str = "",
+    details: str = "",
+) -> None:
+    """Persist an audit trail entry for administrative actions."""
+    try:
+        AdminAuditLog.objects.create(
+            actor=request.user if request.user.is_authenticated else None,
+            action=action,
+            target_model=target_model,
+            target_id=str(target_id),
+            details=details,
+            ip_address=get_client_ip(request),
+        )
+    except Exception:
+        logger.exception("Failed to write AdminAuditLog entry for action=%s", action)
+
+
+@admin.register(Category)
+class CategoryAdmin(ModelAdmin):
+    list_display = ("name", "slug", "exam_count")
+    search_fields = ("name",)
+    prepopulated_fields = {"slug": ("name",)}
+
+    def get_queryset(self, request: HttpRequest) -> QuerySet[Category]:
+        return super().get_queryset(request).annotate(e_count=Count("exams", distinct=True))
+
+    @admin.display(description="Exams", ordering="e_count")
+    def exam_count(self, obj: Category) -> int:
+        return getattr(obj, "e_count", obj.exams.count())
+
+
+@admin.register(AdminAuditLog)
+class AdminAuditLogAdmin(ModelAdmin):
+    list_display = ("action", "actor", "target_model", "target_id", "ip_address", "created_at")
+    list_filter = ("action", "created_at")
+    list_filter_submit = True
+    search_fields = ("action", "actor__username", "details", "target_id")
+    list_select_related = ("actor",)
+    readonly_fields = ("actor", "action", "target_model", "target_id", "details", "ip_address", "created_at")
+
+    def has_add_permission(self, request: HttpRequest) -> bool:
+        return False
+
+    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return False
+
+    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+        return bool(request.user.is_superuser)
 
 
 # INLINE OPTION ADMIN & VALIDATION
@@ -65,6 +120,7 @@ class OptionInline(TabularInline):
 class ExamAdmin(ModelAdmin):
     list_display = (
         "title",
+        "category",
         "created_by",
         "status_badge",
         "total_questions",
@@ -73,29 +129,36 @@ class ExamAdmin(ModelAdmin):
         "marking_scheme",
         "quick_links",
     )
-    list_filter = ("is_active", "created_at")
+    list_filter = ("is_active", "category", "proctoring_enabled", "created_at")
     list_filter_submit = True
     search_fields = ("title", "description")
     readonly_fields = ("created_by", "created_at")
-    list_select_related = ("created_by", )
+    list_select_related = ("created_by", "category")
     actions = ["clone_selected_exams", "activate_exams", "deactivate_exams"]
 
     fieldsets = (
         (
             "Exam Details",
             {
-                "fields": ("title", "description", "is_active"),
+                "fields": ("title", "category", "description", "is_active"),
             },
         ),
         (
-            "Timing & Scoring",
+            "Timing, Scoring & Access",
             {
                 "fields": (
                     "duration",
-                    ("marks_per_question", "negative_marks"),
+                    ("marks_per_question", "negative_marks", "pass_percentage"),
                     ("questions_to_serve", "max_attempts"),
+                    ("access_code", "show_leaderboard"),
                     ("start_time", "end_time"),
                 ),
+            },
+        ),
+        (
+            "Proctoring Controls",
+            {
+                "fields": (("proctoring_enabled", "max_warnings"),),
             },
         ),
         (
@@ -134,13 +197,16 @@ class ExamAdmin(ModelAdmin):
     def quick_links(self, obj: Exam) -> str:
         q_url = f"{reverse('admin:exam_question_changelist')}?exam__id__exact={obj.pk}"
         p_url = f"{reverse('admin:exam_participant_changelist')}?exam__id__exact={obj.pk}"
+        ana_url = reverse("admin:exam_exam_analytics", args=[obj.pk])
         csv_url = reverse("admin:export_exam_csv", args=[obj.pk])
         return format_html(
             '<a href="{}" style="margin-right:8px;">Questions</a>'
             '<a href="{}" style="margin-right:8px;">Submissions</a>'
+            '<a href="{}" style="margin-right:8px;">Analytics</a>'
             '<a href="{}">CSV</a>',
             q_url,
             p_url,
+            ana_url,
             csv_url,
         )
 
@@ -152,8 +218,56 @@ class ExamAdmin(ModelAdmin):
                 self.admin_site.admin_view(self.export_exam_csv_view),
                 name="export_exam_csv",
             ),
+            path(
+                "<int:exam_id>/analytics/",
+                self.admin_site.admin_view(self.exam_analytics_view),
+                name="exam_exam_analytics",
+            ),
         ]
         return custom_urls + urls
+
+    def exam_analytics_view(self, request: HttpRequest, exam_id: int) -> HttpResponse:
+        exam = get_object_or_404(self.get_queryset(request), pk=exam_id)
+        submitted_count = exam.participants.filter(is_submitted=True).count()
+        stats_by_q = {
+            row["question_id"]: row
+            for row in ParticipantAnswer.objects.filter(
+                participant__exam=exam,
+                participant__is_submitted=True,
+            )
+            .values("question_id")
+            .annotate(
+                total_seen=Count("id"),
+                correct_count=Count("id", filter=Q(selected_option__is_correct=True)),
+                skip_count=Count("id", filter=Q(selected_option__isnull=True)),
+                avg_time=Avg("time_spent_seconds"),
+            )
+        }
+        question_stats = []
+        for q in exam.questions.order_by("order", "id"):
+            row = stats_by_q.get(q.pk, {})
+            total_seen = row.get("total_seen", 0) or 0
+            correct_count = row.get("correct_count", 0) or 0
+            skip_count = row.get("skip_count", 0) or 0
+            question_stats.append({
+                "text": q.text,
+                "difficulty": q.get_difficulty_display(),
+                "total_seen": total_seen,
+                "correct_count": correct_count,
+                "correct_rate": round((correct_count / total_seen) * 100, 1) if total_seen else 0.0,
+                "skip_rate": round((skip_count / total_seen) * 100, 1) if total_seen else 0.0,
+                "avg_time": round(row.get("avg_time") or 0.0, 1),
+            })
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": f"Analytics: {exam.title}",
+            "exam": exam,
+            "submitted_count": submitted_count,
+            "question_stats": question_stats,
+        }
+        return render(request, "admin/exam_analytics.html", context)
 
     def export_exam_csv_view(self, request: HttpRequest,
                              exam_id: int) -> HttpResponse:
@@ -191,12 +305,17 @@ class ExamAdmin(ModelAdmin):
             for exam in queryset.prefetch_related("questions__options"):
                 new_exam = Exam.objects.create(
                     title=f"{exam.title} (Copy)",
+                    category=exam.category,
                     description=exam.description,
                     duration=exam.duration,
                     marks_per_question=exam.marks_per_question,
                     negative_marks=exam.negative_marks,
+                    pass_percentage=exam.pass_percentage,
                     questions_to_serve=exam.questions_to_serve,
                     max_attempts=exam.max_attempts,
+                    proctoring_enabled=exam.proctoring_enabled,
+                    max_warnings=exam.max_warnings,
+                    show_leaderboard=exam.show_leaderboard,
                     created_by=request.user,  # type: ignore[arg-type]
                     is_active=False,
                     start_time=exam.start_time,
@@ -206,6 +325,7 @@ class ExamAdmin(ModelAdmin):
                     new_q = Question.objects.create(
                         exam=new_exam,
                         text=q.text,
+                        difficulty=q.difficulty,
                         explanation=q.explanation,
                         order=q.order,
                     )
@@ -216,6 +336,12 @@ class ExamAdmin(ModelAdmin):
                         for opt in q.options.all()
                     ])
                 cloned_count += 1
+        _log_admin_action(
+            request,
+            "exam.cloned",
+            target_model="Exam",
+            details=f"Cloned {cloned_count} exam(s)",
+        )
         self.message_user(
             request,
             f"Cloned {cloned_count} exam(s) as inactive drafts.",
@@ -226,6 +352,12 @@ class ExamAdmin(ModelAdmin):
     def activate_exams(self, request: HttpRequest,
                        queryset: QuerySet[Exam]) -> None:
         updated = queryset.update(is_active=True)
+        _log_admin_action(
+            request,
+            "exam.activated",
+            target_model="Exam",
+            details=f"Activated {updated} exam(s)",
+        )
         self.message_user(request, f"Activated {updated} exam(s).",
                           messages.SUCCESS)
 
@@ -233,6 +365,12 @@ class ExamAdmin(ModelAdmin):
     def deactivate_exams(self, request: HttpRequest,
                          queryset: QuerySet[Exam]) -> None:
         updated = queryset.update(is_active=False)
+        _log_admin_action(
+            request,
+            "exam.deactivated",
+            target_model="Exam",
+            details=f"Deactivated {updated} exam(s)",
+        )
         self.message_user(request, f"Deactivated {updated} exam(s).",
                           messages.SUCCESS)
 
@@ -255,13 +393,22 @@ class ExamAdmin(ModelAdmin):
 # QUESTION ADMIN
 @admin.register(Question)
 class QuestionAdmin(ModelAdmin):
-    list_display = ("short_text", "exam", "order", "option_count")
-    list_filter = ("exam", )
+    list_display = ("short_text", "exam", "question_type", "difficulty", "order", "option_count")
+    list_filter = ("exam", "question_type", "difficulty")
     list_filter_submit = True
     list_select_related = ("exam", )
     search_fields = ("text", "exam__title")
     inlines = [OptionInline]
     change_list_template = "admin/question_changelist.html"
+
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+        super().save_related(request, form, formsets, change)
+        obj: Question = form.instance
+        if obj.question_type == Question.QuestionType.TRUE_FALSE and not obj.options.exists():
+            Option.objects.bulk_create([
+                Option(question=obj, text="True", is_correct=True),
+                Option(question=obj, text="False", is_correct=False),
+            ])
 
     @admin.display(description="Question")
     def short_text(self, obj: Question) -> str:
@@ -301,11 +448,52 @@ class QuestionAdmin(ModelAdmin):
         return custom_urls + urls
 
     def download_sample_csv(self, request: HttpRequest) -> HttpResponse:
+        sample_type = (request.GET.get("type") or "all").upper().replace("-", "_")
         response = HttpResponse(content_type="text/csv")
-        response[
-            "Content-Disposition"] = 'attachment; filename="questions_sample.csv"'
+
+        if sample_type == "MCQ":
+            response["Content-Disposition"] = 'attachment; filename="questions_mcq_sample.csv"'
+            writer = csv.writer(response)
+            writer.writerow([
+                "question_type", "question", "option_a", "option_b", "option_c", "option_d",
+                "correct_option", "explanation", "order",
+            ])
+            writer.writerow([
+                "MCQ", "What is 2 + 2?", "1", "2", "3", "4", "D",
+                "Adding 2 and 2 equals 4.", "1",
+            ])
+            return response
+
+        if sample_type in ("TRUE_FALSE", "TF"):
+            response["Content-Disposition"] = 'attachment; filename="questions_true_false_sample.csv"'
+            writer = csv.writer(response)
+            writer.writerow([
+                "question_type", "question", "correct_option", "explanation", "order",
+            ])
+            writer.writerow([
+                "TRUE_FALSE", "Python lists are mutable.", "True",
+                "Lists in Python can be modified in place.", "1",
+            ])
+            return response
+
+        if sample_type == "DESCRIPTIVE":
+            response["Content-Disposition"] = 'attachment; filename="questions_descriptive_sample.csv"'
+            writer = csv.writer(response)
+            writer.writerow([
+                "question_type", "question", "explanation", "order",
+            ])
+            writer.writerow([
+                "DESCRIPTIVE",
+                "Explain the difference between a list and a tuple in Python.",
+                "Lists are mutable whereas tuples are immutable.",
+                "1",
+            ])
+            return response
+
+        response["Content-Disposition"] = 'attachment; filename="questions_sample.csv"'
         writer = csv.writer(response)
         writer.writerow([
+            "question_type",
             "question",
             "option_a",
             "option_b",
@@ -316,6 +504,7 @@ class QuestionAdmin(ModelAdmin):
             "order",
         ])
         writer.writerow([
+            "MCQ",
             "What is 2 + 2?",
             "1",
             "2",
@@ -326,14 +515,26 @@ class QuestionAdmin(ModelAdmin):
             "1",
         ])
         writer.writerow([
-            "Which keyword defines a function in Python?",
-            "func",
-            "def",
-            "function",
-            "lambda",
-            "B",
-            "Python uses the 'def' keyword to define functions.",
+            "TRUE_FALSE",
+            "Python lists are mutable.",
+            "True",
+            "False",
+            "",
+            "",
+            "True",
+            "Lists in Python can be modified in place.",
             "2",
+        ])
+        writer.writerow([
+            "DESCRIPTIVE",
+            "Explain the difference between a list and a tuple in Python.",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "Lists are mutable whereas tuples are immutable.",
+            "3",
         ])
         return response
 
@@ -342,6 +543,13 @@ class QuestionAdmin(ModelAdmin):
         if request.method == "POST":
             csv_file = request.FILES.get("csv_file")
             exam_id = request.POST.get("exam_id")
+            default_q_type = (request.POST.get("default_question_type") or Question.QuestionType.MCQ).upper()
+            if default_q_type not in (
+                Question.QuestionType.MCQ,
+                Question.QuestionType.TRUE_FALSE,
+                Question.QuestionType.DESCRIPTIVE,
+            ):
+                default_q_type = Question.QuestionType.MCQ
 
             if not csv_file or not exam_id:
                 messages.error(
@@ -378,20 +586,18 @@ class QuestionAdmin(ModelAdmin):
                         "The uploaded CSV file is empty or missing headers.")
                     return redirect(request.path)
 
-                normalized_fieldnames = [(name or "").strip().lower()
-                                         for name in raw_reader.fieldnames]
-                required_fields = {
-                    "question",
-                    "option_a",
-                    "option_b",
-                    "option_c",
-                    "option_d",
-                    "correct_option",
-                }
-                if not required_fields.issubset(set(normalized_fieldnames)):
+                normalized_fieldnames = {(name or "").strip().lower()
+                                         for name in raw_reader.fieldnames}
+                if "question_type" in normalized_fieldnames or default_q_type == Question.QuestionType.DESCRIPTIVE:
+                    required_fields = {"question"}
+                elif default_q_type == Question.QuestionType.TRUE_FALSE:
+                    required_fields = {"question", "correct_option"}
+                else:
+                    required_fields = {"question", "option_a", "option_b", "correct_option"}
+                if not required_fields.issubset(normalized_fieldnames):
                     messages.error(
                         request,
-                        "Invalid CSV headers. Required: question, option_a, option_b, option_c, option_d, correct_option (optional: explanation, order)",
+                        f"Invalid CSV headers. Required for this format: {', '.join(sorted(required_fields))}",
                     )
                     return redirect(request.path)
 
@@ -408,6 +614,21 @@ class QuestionAdmin(ModelAdmin):
                         }
 
                         question_text = row.get("question", "")
+                        raw_type = (row.get("question_type", "") or default_q_type).upper().replace("-", "_").replace(" ", "_")
+                        if raw_type in ("TF", "TRUEFALSE", "TRUE/FALSE"):
+                            raw_type = Question.QuestionType.TRUE_FALSE
+                        elif raw_type in ("DESC", "TEXT", "WRITTEN"):
+                            raw_type = Question.QuestionType.DESCRIPTIVE
+                        if raw_type not in (
+                            Question.QuestionType.MCQ,
+                            Question.QuestionType.TRUE_FALSE,
+                            Question.QuestionType.DESCRIPTIVE,
+                        ):
+                            errors.append(
+                                f"Row {row_num}: Invalid 'question_type' ({raw_type}). Use MCQ, TRUE_FALSE, or DESCRIPTIVE."
+                            )
+                            continue
+
                         correct_option = row.get("correct_option", "").upper()
                         explanation_text = row.get("explanation", "")
                         raw_order = row.get("order", "")
@@ -417,32 +638,47 @@ class QuestionAdmin(ModelAdmin):
                                 f"Row {row_num}: Missing question text.")
                             continue
 
-                        if correct_option not in ["A", "B", "C", "D"]:
-                            errors.append(
-                                f"Row {row_num}: Invalid 'correct_option' (must be A, B, C, or D)."
-                            )
-                            continue
+                        valid_options: list[tuple[str, str]] = []
+                        if raw_type == Question.QuestionType.MCQ:
+                            if correct_option not in ["A", "B", "C", "D"]:
+                                errors.append(
+                                    f"Row {row_num}: Invalid 'correct_option' (must be A, B, C, or D)."
+                                )
+                                continue
 
-                        options_map = [
-                            ("A", row.get("option_a", "")),
-                            ("B", row.get("option_b", "")),
-                            ("C", row.get("option_c", "")),
-                            ("D", row.get("option_d", "")),
-                        ]
+                            options_map = [
+                                ("A", row.get("option_a", "")),
+                                ("B", row.get("option_b", "")),
+                                ("C", row.get("option_c", "")),
+                                ("D", row.get("option_d", "")),
+                            ]
 
-                        valid_options = [(key, txt) for key, txt in options_map
-                                         if txt]
-                        if len(valid_options) < 2:
-                            errors.append(
-                                f"Row {row_num}: Question must have at least 2 non-empty options."
-                            )
-                            continue
+                            valid_options = [(key, txt) for key, txt in options_map
+                                             if txt]
+                            if len(valid_options) < 2:
+                                errors.append(
+                                    f"Row {row_num}: Question must have at least 2 non-empty options."
+                                )
+                                continue
 
-                        if not dict(valid_options).get(correct_option):
-                            errors.append(
-                                f"Row {row_num}: 'correct_option' ({correct_option}) points to an empty option."
-                            )
-                            continue
+                            if not dict(valid_options).get(correct_option):
+                                errors.append(
+                                    f"Row {row_num}: 'correct_option' ({correct_option}) points to an empty option."
+                                )
+                                continue
+                        elif raw_type == Question.QuestionType.TRUE_FALSE:
+                            opt_a = row.get("option_a", "") or "True"
+                            opt_b = row.get("option_b", "") or "False"
+                            valid_options = [("A", opt_a), ("B", opt_b)]
+                            if correct_option in ("TRUE", "T", "1"):
+                                correct_option = "A"
+                            elif correct_option in ("FALSE", "F", "0"):
+                                correct_option = "B"
+                            if correct_option not in ("A", "B"):
+                                errors.append(
+                                    f"Row {row_num}: Invalid 'correct_option' for TRUE_FALSE (use True/False or A/B)."
+                                )
+                                continue
 
                         if raw_order:
                             try:
@@ -458,19 +694,21 @@ class QuestionAdmin(ModelAdmin):
 
                         question = Question.objects.create(
                             exam=exam,
+                            question_type=raw_type,
                             text=question_text,
                             explanation=explanation_text,
                             order=q_order,
                         )
 
-                        options_to_create = [
-                            Option(
-                                question=question,
-                                text=text,
-                                is_correct=(key == correct_option),
-                            ) for key, text in valid_options
-                        ]
-                        Option.objects.bulk_create(options_to_create)
+                        if valid_options:
+                            options_to_create = [
+                                Option(
+                                    question=question,
+                                    text=text,
+                                    is_correct=(key == correct_option),
+                                ) for key, text in valid_options
+                            ]
+                            Option.objects.bulk_create(options_to_create)
                         imported_count += 1
 
                     if imported_count == 0:
@@ -599,6 +837,32 @@ class ParticipantAdmin(ModelAdmin):
             self.get_queryset(request).select_related("user", "exam"),
             pk=participant_id,
         )
+
+        if request.method == "POST":
+            ans_id = request.POST.get("answer_id")
+            raw_marks = request.POST.get("marks_awarded", "").strip()
+            feedback = request.POST.get("grader_feedback", "").strip()
+            ans_obj = get_object_or_404(
+                ParticipantAnswer,
+                pk=ans_id,
+                participant=participant,
+                question__question_type=Question.QuestionType.DESCRIPTIVE,
+            )
+            if raw_marks == "":
+                ans_obj.marks_awarded = None
+            else:
+                try:
+                    max_m = float(participant.exam.marks_per_question)
+                    ans_obj.marks_awarded = max(0.0, min(max_m, round(float(raw_marks), 2)))
+                except ValueError:
+                    messages.error(request, "Invalid marks value.")
+                    return redirect(request.path)
+            ans_obj.grader_feedback = feedback
+            ans_obj.save(update_fields=["marks_awarded", "grader_feedback"])
+            participant.calculate_score()
+            messages.success(request, "Descriptive answer grade saved and score updated.")
+            return redirect(request.path)
+
         answers = list(
             participant.answers.select_related("question", "selected_option")
             .prefetch_related("question__options")
@@ -606,6 +870,36 @@ class ParticipantAdmin(ModelAdmin):
         )
         answer_rows = []
         for idx, ans in enumerate(answers, start=1):
+            q_type = ans.question.question_type
+            if q_type == Question.QuestionType.DESCRIPTIVE:
+                has_text = bool((ans.text_answer or "").strip())
+                if not has_text:
+                    selected_text = "— (Skipped)"
+                    status_key = "skipped"
+                elif ans.marks_awarded is None:
+                    selected_text = ans.text_answer
+                    status_key = "pending"
+                elif ans.marks_awarded > 0:
+                    selected_text = ans.text_answer
+                    status_key = "correct"
+                else:
+                    selected_text = ans.text_answer
+                    status_key = "wrong"
+                answer_rows.append({
+                    "id": ans.pk,
+                    "index": idx,
+                    "question_type": q_type,
+                    "is_descriptive": True,
+                    "question_text": ans.question.text,
+                    "selected_text": selected_text,
+                    "correct_text": ans.question.explanation or "Manual grading",
+                    "status_key": status_key,
+                    "marks_awarded": ans.marks_awarded,
+                    "grader_feedback": ans.grader_feedback,
+                    "max_marks": participant.exam.marks_per_question,
+                })
+                continue
+
             correct_opt = next((o.text for o in ans.question.options.all() if o.is_correct), "—")
             if ans.selected_option is None:
                 selected_text = "— (Skipped)"
@@ -617,11 +911,17 @@ class ParticipantAdmin(ModelAdmin):
                 selected_text = ans.selected_option.text
                 status_key = "wrong"
             answer_rows.append({
+                "id": ans.pk,
                 "index": idx,
+                "question_type": q_type,
+                "is_descriptive": False,
                 "question_text": ans.question.text,
                 "selected_text": selected_text,
                 "correct_text": correct_opt,
                 "status_key": status_key,
+                "marks_awarded": None,
+                "grader_feedback": "",
+                "max_marks": participant.exam.marks_per_question,
             })
 
         raw_log = participant.proctoring_log or []

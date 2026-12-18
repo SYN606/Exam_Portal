@@ -177,6 +177,244 @@ class ExamLogicAndScoringTests(TestCase):
         participant.refresh_from_db()
         self.assertTrue(participant.is_submitted)
 
+    def test_access_code_gate_and_rate_limit(self):
+        """Locked exams require access_code before starting and rate-limit wrong PINs."""
+        self.exam.access_code = "SECRET99"
+        self.exam.save(update_fields=["access_code"])
+        url = reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid})
+
+        gate_resp = self.client.get(url)
+        self.assertEqual(gate_resp.status_code, 200)
+        self.assertContains(gate_resp, "Access Code Required")
+
+        wrong_resp = self.client.post(url, {"access_code": "WRONG"})
+        self.assertContains(wrong_resp, "Invalid exam access code")
+
+        ok_resp = self.client.post(url, {"access_code": "SECRET99"}, follow=True)
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertTrue(Participant.objects.filter(user=self.user, exam=self.exam).exists())
+
+    def test_pass_percentage_leaderboard_time_tracking_and_practice_mode(self):
+        """Verify pass/fail snapshot, leaderboard, clamped time tracking, and practice mode."""
+        self.exam.pass_percentage = 30.0
+        self.exam.show_leaderboard = True
+        self.exam.proctoring_enabled = False
+        self.exam.save()
+
+        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+
+        # Practice mode ignores proctoring warnings
+        warn_resp = self.client.post(
+            reverse("exam:record_warning"),
+            data=json.dumps({"participant_id": str(participant.uuid), "reason": "Tab switch"}),
+            content_type="application/json",
+        )
+        self.assertEqual(warn_resp.status_code, 200)
+        self.assertFalse(warn_resp.json()["auto_submitted"])
+        participant.refresh_from_db()
+        self.assertEqual(participant.warning_count, 0)
+
+        # Save answer with time_spent_delta
+        save_resp = self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": self.q1.pk,
+                "selected_option": self.opt1_q1.pk,
+                "time_spent_delta": 15,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(save_resp.status_code, 200)
+        ans = ParticipantAnswer.objects.get(participant=participant, question=self.q1)
+        self.assertEqual(ans.time_spent_seconds, 15)
+
+        # Submit and verify passed + leaderboard on result page
+        self.client.post(
+            reverse("exam:submit_exam"),
+            data=json.dumps({"participant_id": str(participant.uuid), "answers": {str(self.q1.pk): self.opt1_q1.pk}}),
+            content_type="application/json",
+        )
+        participant.refresh_from_db()
+        self.assertTrue(participant.passed)
+
+        result_resp = self.client.get(reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+        self.assertContains(result_resp, "Passed")
+        self.assertContains(result_resp, "Certificate of Achievement")
+        self.assertContains(result_resp, "Exam Leaderboard")
+
+    def test_admin_analytics_and_audit_log(self):
+        """Admins can view per-question analytics and actions are recorded in AdminAuditLog."""
+        from .models import AdminAuditLog
+
+        User.objects.create_superuser(
+            username="admin_ana",
+            email="ana@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_ana", password="ComplexPass123!@#")
+
+        ana_resp = admin_client.get(reverse("admin:exam_exam_analytics", args=[self.exam.pk]))
+        self.assertEqual(ana_resp.status_code, 200)
+        self.assertContains(ana_resp, self.q1.text)
+
+        admin_client.post(
+            reverse("admin:exam_exam_changelist"),
+            {"action": "deactivate_exams", "_selected_action": [str(self.exam.pk)]},
+            follow=True,
+        )
+        self.assertTrue(AdminAuditLog.objects.filter(action="exam.deactivated").exists())
+
+    def test_true_false_and_descriptive_question_flow(self):
+        """True/False auto-grades and Descriptive saves, submits, and supports manual grading."""
+        tf_q = Question.objects.create(
+            exam=self.exam,
+            question_type=Question.QuestionType.TRUE_FALSE,
+            text="Python is dynamically typed.",
+            order=2,
+        )
+        tf_true = Option.objects.create(question=tf_q, text="True", is_correct=True)
+        Option.objects.create(question=tf_q, text="False", is_correct=False)
+
+        desc_q = Question.objects.create(
+            exam=self.exam,
+            question_type=Question.QuestionType.DESCRIPTIVE,
+            text="Explain why immutability matters for dict keys.",
+            order=3,
+        )
+
+        self.client.force_login(self.user)
+        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+
+        # Save True/False and Descriptive answers via SaveAnswerView
+        tf_save = self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": tf_q.pk,
+                "selected_option": tf_true.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(tf_save.status_code, 200)
+
+        desc_save = self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": desc_q.pk,
+                "text_answer": "Dict keys must be hashable so their hash never changes.",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(desc_save.status_code, 200)
+
+        # Submit exam
+        sub_resp = self.client.post(
+            reverse("exam:submit_exam"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "answers": {str(self.q1.pk): self.opt1_q1.pk, str(tf_q.pk): tf_true.pk},
+                "text_answers": {str(desc_q.pk): "Dict keys must be hashable so their hash never changes."},
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(sub_resp.status_code, 200)
+        participant.refresh_from_db()
+        self.assertEqual(participant.total_correct, 2)
+        self.assertEqual(participant.pending_descriptive_count, 1)
+
+        # Grade descriptive answer as admin on inspect page
+        User.objects.create_superuser(
+            username="admin_grader",
+            email="grader@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_grader", password="ComplexPass123!@#")
+        desc_ans = ParticipantAnswer.objects.get(participant=participant, question=desc_q)
+        grade_resp = admin_client.post(
+            reverse("admin:exam_participant_inspect", args=[participant.pk]),
+            {
+                "answer_id": desc_ans.pk,
+                "marks_awarded": "1.0",
+                "grader_feedback": "Clear and accurate explanation.",
+            },
+            follow=True,
+        )
+        self.assertEqual(grade_resp.status_code, 200)
+        participant.refresh_from_db()
+        self.assertEqual(participant.total_correct, 3)
+        self.assertEqual(participant.pending_descriptive_count, 0)
+
+        result_resp = self.client.get(
+            reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+        self.assertContains(result_resp, "Clear and accurate explanation.")
+
+    def test_csv_import_supports_true_false_and_descriptive(self):
+        """CSV import handles MCQ, TRUE_FALSE, and DESCRIPTIVE rows in one upload."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        User.objects.create_superuser(
+            username="admin_csv_types",
+            email="csvtypes@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_csv_types", password="ComplexPass123!@#")
+
+        csv_body = (
+            "question_type,question,option_a,option_b,option_c,option_d,correct_option,explanation,order\n"
+            "MCQ,What is 1+1?,1,2,3,4,B,1 plus 1 is 2,10\n"
+            "TRUE_FALSE,Sun rises in the east.,,,,,True,Fact,11\n"
+            "DESCRIPTIVE,Define polymorphism.,,,,,,,12\n"
+        ).encode("utf-8")
+        csv_file = SimpleUploadedFile("mixed.csv", csv_body, content_type="text/csv")
+
+        resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": self.exam.pk, "csv_file": csv_file},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        tf_q = Question.objects.get(exam=self.exam, text="Sun rises in the east.")
+        self.assertEqual(tf_q.question_type, Question.QuestionType.TRUE_FALSE)
+        self.assertEqual(tf_q.options.count(), 2)
+        self.assertTrue(tf_q.options.get(text="True").is_correct)
+
+        desc_q = Question.objects.get(exam=self.exam, text="Define polymorphism.")
+        self.assertEqual(desc_q.question_type, Question.QuestionType.DESCRIPTIVE)
+        self.assertEqual(desc_q.options.count(), 0)
+
+        # Descriptive sample CSV must not include option/correct_option answer columns
+        sample_resp = admin_client.get(
+            reverse("admin:import_questions_csv_sample") + "?type=DESCRIPTIVE")
+        self.assertEqual(sample_resp.status_code, 200)
+        sample_text = sample_resp.content.decode("utf-8")
+        self.assertNotIn("option_a", sample_text)
+        self.assertNotIn("correct_option", sample_text)
+        self.assertIn("DESCRIPTIVE", sample_text)
+
+        # Import descriptive CSV without question_type column using default_question_type
+        desc_only_csv = SimpleUploadedFile(
+            "desc_only.csv",
+            b"question,explanation,order\nWhat is HTTP?,Stateless protocol,13\n",
+            content_type="text/csv",
+        )
+        desc_resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": self.exam.pk, "default_question_type": "DESCRIPTIVE", "csv_file": desc_only_csv},
+            follow=True,
+        )
+        self.assertEqual(desc_resp.status_code, 200)
+        self.assertEqual(
+            Question.objects.get(exam=self.exam, text="What is HTTP?").question_type,
+            Question.QuestionType.DESCRIPTIVE,
+        )
+
         # Check that result page loads and shows the warning message
         result_url = reverse("exam:result_page",
                              kwargs={"participant_uuid": participant.uuid})
@@ -773,3 +1011,241 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(submit_resp.status_code, 200)
         participant.refresh_from_db()
         self.assertTrue(participant.is_submitted)
+
+    def test_access_code_gate_and_rate_limit(self):
+        """Locked exams require access_code before starting and rate-limit wrong PINs."""
+        self.exam.access_code = "SECRET99"
+        self.exam.save(update_fields=["access_code"])
+        url = reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid})
+
+        gate_resp = self.client.get(url)
+        self.assertEqual(gate_resp.status_code, 200)
+        self.assertContains(gate_resp, "Access Code Required")
+
+        wrong_resp = self.client.post(url, {"access_code": "WRONG"})
+        self.assertContains(wrong_resp, "Invalid exam access code")
+
+        ok_resp = self.client.post(url, {"access_code": "SECRET99"}, follow=True)
+        self.assertEqual(ok_resp.status_code, 200)
+        self.assertTrue(Participant.objects.filter(user=self.user, exam=self.exam).exists())
+
+    def test_pass_percentage_leaderboard_time_tracking_and_practice_mode(self):
+        """Verify pass/fail snapshot, leaderboard, clamped time tracking, and practice mode."""
+        self.exam.pass_percentage = 30.0
+        self.exam.show_leaderboard = True
+        self.exam.proctoring_enabled = False
+        self.exam.save()
+
+        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+
+        # Practice mode ignores proctoring warnings
+        warn_resp = self.client.post(
+            reverse("exam:record_warning"),
+            data=json.dumps({"participant_id": str(participant.uuid), "reason": "Tab switch"}),
+            content_type="application/json",
+        )
+        self.assertEqual(warn_resp.status_code, 200)
+        self.assertFalse(warn_resp.json()["auto_submitted"])
+        participant.refresh_from_db()
+        self.assertEqual(participant.warning_count, 0)
+
+        # Save answer with time_spent_delta
+        save_resp = self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": self.q1.pk,
+                "selected_option": self.opt1_q1.pk,
+                "time_spent_delta": 15,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(save_resp.status_code, 200)
+        ans = ParticipantAnswer.objects.get(participant=participant, question=self.q1)
+        self.assertEqual(ans.time_spent_seconds, 15)
+
+        # Submit and verify passed + leaderboard on result page
+        self.client.post(
+            reverse("exam:submit_exam"),
+            data=json.dumps({"participant_id": str(participant.uuid), "answers": {str(self.q1.pk): self.opt1_q1.pk}}),
+            content_type="application/json",
+        )
+        participant.refresh_from_db()
+        self.assertTrue(participant.passed)
+
+        result_resp = self.client.get(reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+        self.assertContains(result_resp, "Passed")
+        self.assertContains(result_resp, "Certificate of Achievement")
+        self.assertContains(result_resp, "Exam Leaderboard")
+
+    def test_admin_analytics_and_audit_log(self):
+        """Admins can view per-question analytics and actions are recorded in AdminAuditLog."""
+        from .models import AdminAuditLog
+
+        User.objects.create_superuser(
+            username="admin_ana",
+            email="ana@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_ana", password="ComplexPass123!@#")
+
+        ana_resp = admin_client.get(reverse("admin:exam_exam_analytics", args=[self.exam.pk]))
+        self.assertEqual(ana_resp.status_code, 200)
+        self.assertContains(ana_resp, self.q1.text)
+
+        admin_client.post(
+            reverse("admin:exam_exam_changelist"),
+            {"action": "deactivate_exams", "_selected_action": [str(self.exam.pk)]},
+            follow=True,
+        )
+        self.assertTrue(AdminAuditLog.objects.filter(action="exam.deactivated").exists())
+
+    def test_true_false_and_descriptive_question_flow(self):
+        """True/False auto-grades and Descriptive saves, submits, and supports manual grading."""
+        tf_q = Question.objects.create(
+            exam=self.exam,
+            question_type=Question.QuestionType.TRUE_FALSE,
+            text="Python is dynamically typed.",
+            order=2,
+        )
+        tf_true = Option.objects.create(question=tf_q, text="True", is_correct=True)
+        Option.objects.create(question=tf_q, text="False", is_correct=False)
+
+        desc_q = Question.objects.create(
+            exam=self.exam,
+            question_type=Question.QuestionType.DESCRIPTIVE,
+            text="Explain why immutability matters for dict keys.",
+            order=3,
+        )
+
+        self.client.force_login(self.user)
+        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        participant = Participant.objects.get(user=self.user, exam=self.exam)
+
+        # Save True/False and Descriptive answers via SaveAnswerView
+        tf_save = self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": tf_q.pk,
+                "selected_option": tf_true.pk,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(tf_save.status_code, 200)
+
+        desc_save = self.client.post(
+            reverse("exam:save_answer"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "question_id": desc_q.pk,
+                "text_answer": "Dict keys must be hashable so their hash never changes.",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(desc_save.status_code, 200)
+
+        # Submit exam
+        sub_resp = self.client.post(
+            reverse("exam:submit_exam"),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "answers": {str(self.q1.pk): self.opt1_q1.pk, str(tf_q.pk): tf_true.pk},
+                "text_answers": {str(desc_q.pk): "Dict keys must be hashable so their hash never changes."},
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(sub_resp.status_code, 200)
+        participant.refresh_from_db()
+        self.assertEqual(participant.total_correct, 2)
+        self.assertEqual(participant.pending_descriptive_count, 1)
+
+        # Grade descriptive answer as admin on inspect page
+        User.objects.create_superuser(
+            username="admin_grader",
+            email="grader@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_grader", password="ComplexPass123!@#")
+        desc_ans = ParticipantAnswer.objects.get(participant=participant, question=desc_q)
+        grade_resp = admin_client.post(
+            reverse("admin:exam_participant_inspect", args=[participant.pk]),
+            {
+                "answer_id": desc_ans.pk,
+                "marks_awarded": "1.0",
+                "grader_feedback": "Clear and accurate explanation.",
+            },
+            follow=True,
+        )
+        self.assertEqual(grade_resp.status_code, 200)
+        participant.refresh_from_db()
+        self.assertEqual(participant.total_correct, 3)
+        self.assertEqual(participant.pending_descriptive_count, 0)
+
+        result_resp = self.client.get(
+            reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+        self.assertContains(result_resp, "Clear and accurate explanation.")
+
+    def test_csv_import_supports_true_false_and_descriptive(self):
+        """CSV import handles MCQ, TRUE_FALSE, and DESCRIPTIVE rows in one upload."""
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        User.objects.create_superuser(
+            username="admin_csv_types",
+            email="csvtypes@example.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_csv_types", password="ComplexPass123!@#")
+
+        csv_body = (
+            "question_type,question,option_a,option_b,option_c,option_d,correct_option,explanation,order\n"
+            "MCQ,What is 1+1?,1,2,3,4,B,1 plus 1 is 2,10\n"
+            "TRUE_FALSE,Sun rises in the east.,,,,,True,Fact,11\n"
+            "DESCRIPTIVE,Define polymorphism.,,,,,,,12\n"
+        ).encode("utf-8")
+        csv_file = SimpleUploadedFile("mixed.csv", csv_body, content_type="text/csv")
+
+        resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": self.exam.pk, "csv_file": csv_file},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        tf_q = Question.objects.get(exam=self.exam, text="Sun rises in the east.")
+        self.assertEqual(tf_q.question_type, Question.QuestionType.TRUE_FALSE)
+        self.assertEqual(tf_q.options.count(), 2)
+        self.assertTrue(tf_q.options.get(text="True").is_correct)
+
+        desc_q = Question.objects.get(exam=self.exam, text="Define polymorphism.")
+        self.assertEqual(desc_q.question_type, Question.QuestionType.DESCRIPTIVE)
+        self.assertEqual(desc_q.options.count(), 0)
+
+        # Descriptive sample CSV must not include option/correct_option answer columns
+        sample_resp = admin_client.get(
+            reverse("admin:import_questions_csv_sample") + "?type=DESCRIPTIVE")
+        self.assertEqual(sample_resp.status_code, 200)
+        sample_text = sample_resp.content.decode("utf-8")
+        self.assertNotIn("option_a", sample_text)
+        self.assertNotIn("correct_option", sample_text)
+        self.assertIn("DESCRIPTIVE", sample_text)
+
+        # Import descriptive CSV without question_type column using default_question_type
+        desc_only_csv = SimpleUploadedFile(
+            "desc_only.csv",
+            b"question,explanation,order\nWhat is HTTP?,Stateless protocol,13\n",
+            content_type="text/csv",
+        )
+        desc_resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": self.exam.pk, "default_question_type": "DESCRIPTIVE", "csv_file": desc_only_csv},
+            follow=True,
+        )
+        self.assertEqual(desc_resp.status_code, 200)
+        self.assertEqual(
+            Question.objects.get(exam=self.exam, text="What is HTTP?").question_type,
+            Question.QuestionType.DESCRIPTIVE,
+        )

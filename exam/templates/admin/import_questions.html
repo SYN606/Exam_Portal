@@ -48,6 +48,18 @@
         </div>
 
         <div>
+          <label for="default_question_type" class="block text-sm font-medium text-base-900 dark:text-base-100 mb-1.5">
+            Default Question Type <span class="text-xs font-normal text-base-500">(used when <code class="font-mono">question_type</code> column is omitted)</span>
+          </label>
+          <select name="default_question_type" id="default_question_type"
+            class="w-full rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-3 py-2 text-sm text-base-900 dark:text-base-100 focus:border-primary-500 focus:outline-none">
+            <option value="MCQ" selected>Multiple Choice (MCQ)</option>
+            <option value="TRUE_FALSE">True / False</option>
+            <option value="DESCRIPTIVE">Descriptive / Written</option>
+          </select>
+        </div>
+
+        <div>
           <label for="csv_file" class="block text-sm font-medium text-base-900 dark:text-base-100 mb-1.5">
             CSV Document <span class="text-red-500">*</span>
           </label>
@@ -56,35 +68,38 @@
         </div>
 
         <div
-          class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-2.5">
-          <div class="flex items-center justify-between gap-2">
+          class="rounded-default border border-primary-200 dark:border-primary-900 bg-primary-50/50 dark:bg-primary-950/30 p-4 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div
               class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-primary-700 dark:text-primary-300">
               <span class="material-symbols-outlined text-base">info</span>
-              Expected CSV Format
+              Expected CSV Format &amp; Samples
             </div>
-            <a href="{% url 'admin:import_questions_csv_sample' %}"
-              class="inline-flex items-center gap-1 rounded-default border border-primary-300 dark:border-primary-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-950 transition">
-              <span class="material-symbols-outlined text-sm">download</span>
-              Download Sample CSV
-            </a>
+            <div class="flex flex-wrap items-center gap-1.5">
+              <a href="{% url 'admin:import_questions_csv_sample' %}?type=all"
+                class="inline-flex items-center gap-1 rounded-default border border-primary-300 dark:border-primary-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-primary-700 dark:text-primary-300 hover:bg-primary-50 dark:hover:bg-primary-950 transition">
+                <span class="material-symbols-outlined text-sm">download</span>
+                All Types
+              </a>
+              <a href="{% url 'admin:import_questions_csv_sample' %}?type=MCQ"
+                class="inline-flex items-center gap-1 rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+                MCQ
+              </a>
+              <a href="{% url 'admin:import_questions_csv_sample' %}?type=TRUE_FALSE"
+                class="inline-flex items-center gap-1 rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+                True/False
+              </a>
+              <a href="{% url 'admin:import_questions_csv_sample' %}?type=DESCRIPTIVE"
+                class="inline-flex items-center gap-1 rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-900 px-2.5 py-1 text-xs font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
+                Descriptive
+              </a>
+            </div>
           </div>
-          <p class="text-xs text-base-600 dark:text-base-400">
-            Required headers (case-insensitive):
-          </p>
-          <code
-            class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-900 dark:text-base-100">
-            question,option_a,option_b,option_c,option_d,correct_option
-          </code>
-          <p class="text-xs text-base-600 dark:text-base-400">
-            Optional headers: <code class="font-mono font-semibold">explanation</code>, <code
-              class="font-mono font-semibold">order</code>
-          </p>
-          <p class="text-xs text-base-600 dark:text-base-400">Example row:</p>
-          <code
-            class="block overflow-x-auto rounded bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 px-3 py-2 text-xs font-mono text-base-600 dark:text-base-300">
-            "What is 2+2?",1,2,3,4,D,"Adding 2 and 2 equals 4.",1
-          </code>
+          <div class="text-xs text-base-600 dark:text-base-400 space-y-1.5">
+            <p><strong>MCQ:</strong> <code class="font-mono">question_type, question, option_a, option_b, option_c, option_d, correct_option, explanation, order</code></p>
+            <p><strong>True / False:</strong> <code class="font-mono">question_type, question, correct_option (True/False), explanation, order</code></p>
+            <p><strong>Descriptive:</strong> <code class="font-mono">question_type, question, explanation, order</code> (no options or answer columns required)</p>
+          </div>
         </div>
 
         <div class="flex items-center justify-end gap-3 pt-2 border-t border-base-200 dark:border-base-800">

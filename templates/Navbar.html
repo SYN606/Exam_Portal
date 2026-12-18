@@ -133,6 +133,16 @@
                         <i class="fas fa-th-large text-indigo-500"></i> Student Dashboard
                     </a>
 
+                    <a href="{% url 'home:revision-mode' %}"
+                        class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-gray-800 hover:text-indigo-600 transition {% if request.resolver_match.url_name == 'revision-mode' %}text-indigo-600 dark:text-indigo-400 font-semibold bg-indigo-50 dark:bg-gray-800{% endif %}">
+                        <i class="fas fa-brain text-indigo-500"></i> Revision Bank
+                    </a>
+
+                    <a href="{% url 'home:profile' %}"
+                        class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-gray-800 hover:text-indigo-600 transition {% if request.resolver_match.url_name == 'profile' %}text-indigo-600 dark:text-indigo-400 font-semibold bg-indigo-50 dark:bg-gray-800{% endif %}">
+                        <i class="fas fa-user-cog text-indigo-500"></i> Profile &amp; Security
+                    </a>
+
                     {% if request.user.is_staff %}
                     <a href="{% url 'admin:index' %}"
                         class="flex items-center gap-2 px-4 py-2 text-sm text-gray-700 dark:text-gray-200 hover:bg-indigo-50 dark:hover:bg-gray-800 hover:text-indigo-600 transition">
@@ -234,6 +244,18 @@
                 class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-gray-800 hover:text-indigo-600 transition {% if request.resolver_match.url_name in 'student-dashboard exam-history exam-detail' %}bg-indigo-50 dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 font-semibold{% endif %}">
                 <i class="fas fa-th-large w-5 text-center text-indigo-600 dark:text-indigo-400"></i>
                 Student Dashboard
+            </a>
+
+            <a href="{% url 'home:revision-mode' %}"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-gray-800 hover:text-indigo-600 transition {% if request.resolver_match.url_name == 'revision-mode' %}bg-indigo-50 dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 font-semibold{% endif %}">
+                <i class="fas fa-brain w-5 text-center text-indigo-600 dark:text-indigo-400"></i>
+                Revision Bank
+            </a>
+
+            <a href="{% url 'home:profile' %}"
+                class="flex items-center gap-3 px-3 py-2 rounded-lg hover:bg-indigo-50 dark:hover:bg-gray-800 hover:text-indigo-600 transition {% if request.resolver_match.url_name == 'profile' %}bg-indigo-50 dark:bg-gray-800 text-indigo-600 dark:text-indigo-400 font-semibold{% endif %}">
+                <i class="fas fa-user-cog w-5 text-center text-indigo-600 dark:text-indigo-400"></i>
+                Profile &amp; Security
             </a>
 
             {% if request.user.is_staff %}

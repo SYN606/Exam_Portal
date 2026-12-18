@@ -6,85 +6,187 @@ Available Exams
 {% endblock %}
 
 {% block content %}
-<div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-10">
+<div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14 space-y-10">
 
-  <!-- HEADER -->
-  <div class="text-center mb-12">
-    <h2 class="text-3xl md:text-4xl font-bold text-indigo-600">
-      Available Exams
-    </h2>
-    <p class="text-gray-500 mt-2">
-      Choose an exam and test your knowledge
-    </p>
+  <!-- HEADER & SEARCH -->
+  <div class="text-center max-w-2xl mx-auto space-y-5">
+    <span
+      class="inline-flex items-center gap-1.5 px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-indigo-600 bg-indigo-50 rounded-full">
+      <i class="fas fa-graduation-cap"></i> Assessments
+    </span>
+    <div class="space-y-2">
+      <h1 class="text-3xl sm:text-4xl font-extrabold text-gray-900 tracking-tight">
+        Available Exams
+      </h1>
+      <p class="text-gray-500 text-sm sm:text-base leading-relaxed">
+        Choose an exam, review its scoring and proctoring rules, and begin when you're ready.
+      </p>
+    </div>
+
+    <form method="get" class="max-w-xl mx-auto pt-1">
+      {% if selected_category %}
+      <input type="hidden" name="category" value="{{ selected_category }}" />
+      {% endif %}
+      <div class="flex items-center gap-2 p-1.5 bg-white border border-gray-200 rounded-2xl shadow-sm focus-within:ring-2 focus-within:ring-indigo-500 focus-within:border-indigo-500 transition">
+        <i class="fas fa-search text-gray-400 pl-3 text-sm"></i>
+        <input type="text" name="q" value="{{ search_query }}" placeholder="Search exams by title or topic..."
+          class="flex-1 px-2 py-2 bg-transparent text-sm text-gray-800 focus:outline-none" />
+        {% if search_query %}
+        <a href="{% url 'exam:exam_list' %}{% if selected_category %}?category={{ selected_category|urlencode }}{% endif %}"
+          class="px-2.5 py-1.5 text-xs font-medium text-gray-500 hover:text-gray-700 rounded-lg transition"
+          title="Clear search">
+          <i class="fas fa-times"></i>
+        </a>
+        {% endif %}
+        <button type="submit"
+          class="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold transition shadow-xs">
+          Search
+        </button>
+      </div>
+    </form>
   </div>
 
+  <!-- CATEGORY FILTER -->
+  {% if categories %}
+  <div class="flex flex-wrap items-center justify-center gap-2">
+    <a href="{% url 'exam:exam_list' %}"
+      class="px-4 py-2 rounded-full text-xs font-semibold transition {% if not selected_category %}bg-indigo-600 text-white shadow-sm{% else %}bg-white text-gray-600 border border-gray-200 hover:bg-gray-50{% endif %}">
+      All Topics
+    </a>
+    {% for cat in categories %}
+    <a href="?category={{ cat.slug|urlencode }}"
+      class="px-4 py-2 rounded-full text-xs font-semibold transition {% if selected_category == cat.slug %}bg-indigo-600 text-white shadow-sm{% else %}bg-white text-gray-600 border border-gray-200 hover:bg-gray-50{% endif %}">
+      {{ cat.name }}
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+
   <!-- GRID -->
-  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+  <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
 
     {% for exam in exams %}
-    <div class="group bg-white rounded-2xl shadow-md hover:shadow-xl transition border border-gray-100 overflow-hidden">
+    <div class="group bg-white rounded-3xl shadow-sm hover:shadow-xl transition-all duration-200 border border-gray-100 flex flex-col overflow-hidden">
 
-      <div class="h-1 bg-indigo-500 group-hover:bg-indigo-600 transition"></div>
+      <div class="h-1.5 bg-indigo-600 group-hover:bg-indigo-500 transition"></div>
 
-      <div class="p-6 flex flex-col h-full">
+      <div class="p-6 sm:p-7 flex flex-col flex-1">
 
-        <!-- TITLE -->
-        <div class="flex items-center justify-between mb-2">
-          <h3 class="text-lg font-semibold text-gray-800 flex items-center">
-            <i class="fas fa-file-alt text-indigo-500 mr-2"></i>
-            {{ exam.title }}
-          </h3>
+        <!-- TITLE & BADGES -->
+        <div class="flex items-start justify-between gap-3 mb-3">
+          <div class="space-y-1.5 min-w-0">
+            {% if exam.category %}
+            <span class="inline-block text-[10px] font-bold uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-full">
+              {{ exam.category.name }}
+            </span>
+            {% endif %}
+            <h2 class="text-lg font-bold text-gray-900 flex items-center gap-2.5 leading-snug">
+              <span class="h-9 w-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center shrink-0 text-sm">
+                <i class="fas fa-file-alt"></i>
+              </span>
+              <span class="truncate">{{ exam.title }}</span>
+              {% if exam.access_code %}
+              <i class="fas fa-lock text-xs text-amber-500 shrink-0" title="Access code required"></i>
+              {% endif %}
+            </h2>
+          </div>
 
-          {% if exam.is_active %}
-          <span class="text-xs bg-green-100 text-green-600 px-2 py-1 rounded">Active</span>
-          {% else %}
-          <span class="text-xs bg-gray-200 text-gray-600 px-2 py-1 rounded">Inactive</span>
-          {% endif %}
+          <div class="flex items-center gap-1.5 shrink-0 pt-1">
+            {% if not exam.proctoring_enabled %}
+            <span class="text-[11px] bg-blue-50 text-blue-700 px-2.5 py-1 rounded-full font-semibold">Practice</span>
+            {% endif %}
+            {% if exam.is_active %}
+            <span class="text-[11px] bg-emerald-50 text-emerald-700 px-2.5 py-1 rounded-full font-semibold">Active</span>
+            {% else %}
+            <span class="text-[11px] bg-gray-100 text-gray-600 px-2.5 py-1 rounded-full font-semibold">Inactive</span>
+            {% endif %}
+          </div>
         </div>
 
         <!-- DESCRIPTION -->
-        <p class="text-sm text-gray-500 mb-4 line-clamp-3">
-          {{ exam.description|default:"No description available." }}
+        <p class="text-sm text-gray-500 leading-relaxed mb-5 line-clamp-2">
+          {{ exam.description|default:"Ready to test your knowledge with timed questions and instant results." }}
         </p>
 
-        <!-- DETAILS -->
-        <div class="space-y-2 text-sm text-gray-600 mb-6">
+        <!-- DETAILS GRID -->
+        <div class="bg-gray-50 rounded-2xl p-4 grid grid-cols-2 gap-3 text-xs text-gray-600 mb-6 border border-gray-100">
+          <div class="flex items-center gap-2">
+            <i class="fas fa-question-circle text-indigo-500 w-4 text-center shrink-0"></i>
+            <span><strong class="text-gray-800">{{ exam.served_questions }}</strong> Questions</span>
+          </div>
 
-          <div class="flex items-center">
-            <i class="fas fa-question-circle text-indigo-400 mr-2"></i>
+          <div class="flex items-center gap-2">
+            <i class="fas fa-clock text-indigo-500 w-4 text-center shrink-0"></i>
+            <span><strong class="text-gray-800">{{ exam.duration }}</strong> mins</span>
+          </div>
+
+          <div class="flex items-center gap-2 col-span-2">
+            <i class="fas fa-star text-indigo-500 w-4 text-center shrink-0"></i>
             <span>
-              <strong>Questions:</strong>
-              {{ exam.total_questions|default:"--" }}
+              <strong class="text-gray-800">{{ exam.attempt_total_marks }}</strong> Marks
+              <span class="text-gray-400">(+{{ exam.marks_per_question }} / -{{ exam.negative_marks }})</span>
             </span>
           </div>
 
-          <div class="flex items-center">
-            <i class="fas fa-clock text-indigo-400 mr-2"></i>
+          <div class="flex items-center gap-2">
+            <i class="fas fa-redo text-indigo-500 w-4 text-center shrink-0"></i>
             <span>
-              <strong>Duration:</strong>
-              {{ exam.duration }} mins
+              {% if exam.max_attempts %}<strong class="text-gray-800">{{ exam.attempts_used }}/{{ exam.max_attempts }}</strong> Attempts{% else %}<strong class="text-gray-800">{{ exam.attempts_used }}</strong> (Unlimited){% endif %}
             </span>
           </div>
 
+          <div class="flex items-center gap-2">
+            {% if exam.proctoring_enabled %}
+            <i class="fas fa-shield-alt text-indigo-600 w-4 text-center shrink-0"></i>
+            <span class="text-indigo-600 font-semibold">Proctored</span>
+            {% else %}
+            <i class="fas fa-book-open text-emerald-600 w-4 text-center shrink-0"></i>
+            <span class="text-emerald-600 font-semibold">Open Practice</span>
+            {% endif %}
+          </div>
+
+          {% if exam.pass_percentage %}
+          <div class="col-span-2 pt-2 border-t border-gray-200 flex items-center justify-between">
+            <span class="text-gray-500">Passing Score</span>
+            <span class="px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 font-semibold">{{ exam.pass_percentage }}%</span>
+          </div>
+          {% endif %}
         </div>
 
-        <!-- BUTTON (FIXED) -->
+        <!-- ACTION BUTTON -->
         <div class="mt-auto">
+          {% if exam.has_active_session %}
           <a href="{% url 'exam:start_exam' exam.uuid %}"
-            class="w-full inline-flex items-center justify-center bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 rounded-xl text-sm font-medium transition">
-            <i class="fas fa-play mr-2"></i>
-            Start Exam
+            class="w-full inline-flex items-center justify-center gap-2 bg-amber-600 hover:bg-amber-700 text-white py-3 px-4 rounded-2xl text-sm font-semibold transition shadow-sm">
+            <i class="fas fa-play text-xs"></i> Resume Active Session
           </a>
+          {% elif exam.is_upcoming %}
+          <span class="w-full inline-flex items-center justify-center gap-2 bg-gray-100 text-gray-500 py-3 px-4 rounded-2xl text-sm font-semibold">
+            <i class="far fa-calendar text-xs"></i> Starts {{ exam.start_time|date:"M d, H:i" }}
+          </span>
+          {% elif exam.can_attempt %}
+          <a href="{% url 'exam:start_exam' exam.uuid %}"
+            class="w-full inline-flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white py-3 px-4 rounded-2xl text-sm font-semibold transition shadow-sm">
+            <i class="fas fa-play text-xs"></i>
+            <span>{% if exam.attempts_used > 0 %}Retake Exam{% else %}Start Exam{% endif %}</span>
+          </a>
+          {% else %}
+          <span class="w-full inline-flex items-center justify-center gap-2 bg-gray-100 text-gray-500 py-3 px-4 rounded-2xl text-sm font-semibold">
+            <i class="fas fa-check-circle text-xs"></i> Attempt Limit Reached
+          </span>
+          {% endif %}
         </div>
 
       </div>
     </div>
 
     {% empty %}
-    <div class="col-span-full flex flex-col items-center justify-center py-20 text-center">
-      <i class="fas fa-inbox text-5xl text-gray-300 mb-4"></i>
-      <p class="text-gray-500 text-lg">No exams available</p>
-      <p class="text-sm text-gray-400 mt-1">Please check back later</p>
+    <div class="col-span-full bg-white rounded-3xl border border-gray-100 shadow-sm flex flex-col items-center justify-center py-16 px-6 text-center">
+      <div class="h-14 w-14 rounded-2xl bg-gray-50 text-gray-400 flex items-center justify-center text-2xl mb-4">
+        <i class="fas fa-inbox"></i>
+      </div>
+      <p class="text-gray-800 font-semibold text-lg">No exams available</p>
+      <p class="text-sm text-gray-500 mt-1">Try a different search or check back soon.</p>
     </div>
     {% endfor %}
 

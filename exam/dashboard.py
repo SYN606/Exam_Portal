@@ -1,9 +1,10 @@
 from django.conf import settings
 from django.db.models import Avg, Count, Q
 from django.http import HttpRequest
+from django.urls import reverse
 
 from home.models import ContactMessage, User
-from .models import Exam, Participant, Question
+from .models import AdminAuditLog, Category, Exam, Participant, Question
 
 
 def environment_callback(request: HttpRequest) -> list[str]:
@@ -68,18 +69,21 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
             "value": exam_counts["active"] or 0,
             "subtitle": f"{exam_counts['total'] or 0} total exams",
             "icon": "school",
+            "url": f"{reverse('admin:exam_exam_changelist')}?is_active__exact=1",
         },
         {
             "title": "Question Bank",
             "value": total_questions,
             "subtitle": "Total questions",
             "icon": "quiz",
+            "url": reverse("admin:exam_question_changelist"),
         },
         {
             "title": "Exam Submissions",
             "value": participant_stats["submitted"] or 0,
             "subtitle": f"{participant_stats['in_progress'] or 0} in progress",
             "icon": "assignment_turned_in",
+            "url": f"{reverse('admin:exam_participant_changelist')}?is_submitted__exact=1",
         },
         {
             "title": "Average Score",
@@ -87,19 +91,25 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
             "subtitle":
             f"{participant_stats['flagged'] or 0} flagged attempts",
             "icon": "analytics",
+            "url": f"{reverse('admin:exam_participant_changelist')}?warning_count__gt=0",
         },
     ]
 
     unread_messages_count = 0
+    student_count = 0
+    audit_log_count = 0
+    category_count = Category.objects.count()
     if is_admin:
         student_count = User.objects.filter(role=User.Role.STUDENT).count()
         unread_messages_count = ContactMessage.objects.filter(
             status=ContactMessage.Status.NEW).count()
+        audit_log_count = AdminAuditLog.objects.count()
         kpis.append({
             "title": "Registered Students",
             "value": student_count,
             "subtitle": f"{unread_messages_count} unread messages",
             "icon": "group",
+            "url": f"{reverse('admin:home_user_changelist')}?role__exact=STUDENT",
         })
 
     recent_submissions = (participant_qs.filter(
@@ -133,11 +143,15 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
             exam.avg_percentage = None
 
     context.update({
+        "is_portal_admin": is_admin,
         "kpis": kpis,
         "recent_submissions": recent_submissions,
         "active_sessions": active_sessions,
         "flagged_attempts": flagged_attempts,
         "exam_overview": exam_overview,
         "unread_messages_count": unread_messages_count,
+        "student_count": student_count,
+        "category_count": category_count,
+        "audit_log_count": audit_log_count,
     })
     return context

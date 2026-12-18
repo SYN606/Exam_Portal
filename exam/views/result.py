@@ -34,6 +34,53 @@ def build_exam_result_context(participant: Participant) -> dict[str, Any]:
         percentile = round(
             ((total_participants - rank) / (total_participants - 1)) * 100, 1)
 
+    passed = participant.passed
+    if passed is None and participant.exam.pass_percentage is not None and total_marks > 0:
+        passed = score_percent >= participant.exam.pass_percentage
+
+    leaderboard = []
+    if participant.exam.show_leaderboard:
+        best_by_user: dict[int, dict[str, Any]] = {}
+        for row in (
+            submitted_qs.select_related("user")
+            .only("user_id", "user__username", "score", "started_at", "submitted_at")
+        ):
+            dur_secs = (
+                max(0, int((row.submitted_at - row.started_at).total_seconds()))
+                if row.submitted_at and row.started_at
+                else 999999
+            )
+            entry = {
+                "user_id": row.user_id,
+                "username": row.user.username,
+                "score": row.score,
+                "score_percentage": round(max(0.0, min(100.0, (row.score / total_marks) * 100)), 1) if total_marks > 0 else 0.0,
+                "dur_secs": dur_secs,
+                "submitted_at": row.submitted_at,
+                "duration_display": f"{dur_secs // 60}m {dur_secs % 60}s" if dur_secs < 999999 else "—",
+                "is_current_user": row.user_id == participant.user_id,
+            }
+            prev = best_by_user.get(row.user_id)
+            entry_ts = entry["submitted_at"].timestamp() if entry["submitted_at"] else float("inf")
+            prev_ts = (
+                prev["submitted_at"].timestamp()
+                if prev and prev["submitted_at"]
+                else float("inf")
+            )
+            if prev is None or (
+                (-entry["score"], entry["dur_secs"], entry_ts)
+                < (-prev["score"], prev["dur_secs"], prev_ts)
+            ):
+                best_by_user[row.user_id] = entry
+
+        sorted_entries = sorted(
+            best_by_user.values(),
+            key=lambda e: (-e["score"], e["dur_secs"]),
+        )[:10]
+        for idx, entry in enumerate(sorted_entries, start=1):
+            entry["rank"] = idx
+            leaderboard.append(entry)
+
     return {
         "answers": answers,
         "total_questions": total_questions,
@@ -42,9 +89,12 @@ def build_exam_result_context(participant: Participant) -> dict[str, Any]:
         "attempted_questions_count": attempted,
         "accuracy": accuracy,
         "score_percent": score_percent,
+        "passed": passed,
+        "leaderboard": leaderboard,
         "rank": rank,
         "total_participants": total_participants,
         "percentile": percentile,
+        "pending_descriptive_count": participant.pending_descriptive_count,
     }
 
 

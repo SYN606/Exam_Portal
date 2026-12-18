@@ -4,7 +4,7 @@ from django.db.models import Avg, Count, Max, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.generic import DetailView, ListView
-from exam.models import Exam, Participant
+from exam.models import Exam, Participant, ParticipantAnswer
 from exam.views.result import build_exam_result_context
 from home.models import User
 
@@ -233,6 +233,34 @@ class StudentDashboardView(LoginRequiredMixin, ListView):
         context["total_questions_encountered"] = total_questions_encountered
         context["accuracy_rate"] = accuracy_rate
         context["completion_rate"] = completion_rate
+
+        # Weak-area / Topic Breakdown aggregated by Exam Category
+        topic_rows = (
+            user_submissions.values("exam__category__name")
+            .annotate(
+                attempts=Count("id"),
+                correct=Sum("total_correct"),
+                wrong=Sum("total_wrong"),
+                unanswered=Sum("total_unanswered"),
+            )
+            .order_by("exam__category__name")
+        )
+        topic_breakdown = []
+        for tr in topic_rows:
+            c = tr["correct"] or 0
+            w = tr["wrong"] or 0
+            att = c + w
+            acc = round((c / att) * 100, 1) if att > 0 else 0.0
+            topic_breakdown.append({
+                "name": tr["exam__category__name"] or "General",
+                "attempts": tr["attempts"],
+                "correct": c,
+                "wrong": w,
+                "unanswered": tr["unanswered"] or 0,
+                "accuracy": acc,
+            })
+        topic_breakdown.sort(key=lambda x: x["accuracy"])
+        context["topic_breakdown"] = topic_breakdown
         context["available_exams"] = available_exams
         context["active_sessions"] = active_sessions
         context["trend_points"] = trend_points
@@ -267,5 +295,37 @@ class StudentExamDetailView(LoginRequiredMixin, DetailView):
         context = super().get_context_data(**kwargs)
         participant = context["participant"]
         context.update(build_exam_result_context(participant))
+        return context
+
+
+class RevisionView(LoginRequiredMixin, ListView):
+    """Wrong and skipped question revision bank scoped to submitted attempts only."""
+
+    model = ParticipantAnswer
+    template_name = "revision.html"
+    context_object_name = "missed_answers"
+    paginate_by = 15
+
+    def get_queryset(self):
+        qs = (
+            ParticipantAnswer.objects.filter(
+                participant__user=self.request.user,
+                participant__is_submitted=True,
+            )
+            .filter(Q(selected_option__isnull=True) | Q(selected_option__is_correct=False))
+            .select_related("question", "selected_option", "participant", "participant__exam")
+            .prefetch_related("question__options")
+            .order_by("-participant__submitted_at", "question__order")
+        )
+        mode = self.request.GET.get("filter", "all")
+        if mode == "wrong":
+            qs = qs.filter(selected_option__isnull=False, selected_option__is_correct=False)
+        elif mode == "skipped":
+            qs = qs.filter(selected_option__isnull=True)
+        return qs
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["filter_mode"] = self.request.GET.get("filter", "all")
         return context
 

@@ -12,17 +12,53 @@
 {% endblock %}
 
 {% block content %}
-<div class="flex flex-col gap-8">
-    <!-- KPI CARDS -->
+<div class="flex flex-col gap-6">
+    <!-- CONTROL CENTER HEADER & QUICK ACTIONS -->
+    <div
+        class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-6 shadow-xs flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+            <h1 class="text-xl font-bold text-base-900 dark:text-base-100 tracking-tight">
+                Exam Control Center
+            </h1>
+            <p class="mt-1 text-sm text-base-500 dark:text-base-400">
+                Create assessments, import questions, monitor live sessions, and review student performance.
+            </p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <a href="{% url 'admin:exam_exam_add' %}"
+                class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition shadow-xs">
+                <span class="material-symbols-outlined text-base">add</span>
+                New Exam
+            </a>
+            <a href="{% url 'admin:exam_question_add' %}"
+                class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-800 px-3.5 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-700 transition">
+                <span class="material-symbols-outlined text-base">quiz</span>
+                Add Question
+            </a>
+            <a href="{% url 'admin:import_questions_csv' %}"
+                class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-800 px-3.5 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-700 transition">
+                <span class="material-symbols-outlined text-base">upload_file</span>
+                Import CSV
+            </a>
+            <a href="{% url 'admin:import_questions_csv_sample' %}"
+                class="inline-flex items-center gap-1.5 rounded-default border border-base-200 dark:border-base-700 bg-base-50 dark:bg-base-800 px-3 py-2 text-xs font-medium text-base-600 dark:text-base-300 hover:bg-base-100 dark:hover:bg-base-700 transition"
+                title="Download sample CSV format">
+                <span class="material-symbols-outlined text-base">download</span>
+                Sample CSV
+            </a>
+        </div>
+    </div>
+
+    <!-- CLICKABLE KPI CARDS -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {% for kpi in kpis %}
-        <div
-            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default p-5 shadow-xs flex items-start justify-between gap-3">
+        <a href="{{ kpi.url }}"
+            class="group bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 hover:border-primary-400 dark:hover:border-primary-600 rounded-default p-5 shadow-xs flex items-start justify-between gap-3 transition">
             <div>
                 <p class="text-xs font-medium uppercase tracking-wider text-base-500 dark:text-base-400">
                     {{ kpi.title }}
                 </p>
-                <p class="mt-2 text-2xl font-bold text-base-900 dark:text-base-100">
+                <p class="mt-2 text-2xl font-bold text-base-900 dark:text-base-100 group-hover:text-primary-600 dark:group-hover:text-primary-400 transition">
                     {{ kpi.value }}
                 </p>
                 <p class="mt-1 text-xs text-base-500 dark:text-base-400">
@@ -30,10 +66,10 @@
                 </p>
             </div>
             <div
-                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400">
+                class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400 group-hover:scale-105 transition-transform">
                 <span class="material-symbols-outlined text-xl">{{ kpi.icon }}</span>
             </div>
-        </div>
+        </a>
         {% endfor %}
     </div>
 
@@ -55,25 +91,6 @@
     </div>
     {% endif %}
 
-    <!-- QUICK ACTIONS -->
-    <div class="flex flex-wrap items-center gap-3">
-        <a href="{% url 'admin:exam_exam_add' %}"
-            class="inline-flex items-center gap-2 rounded-default bg-primary-600 px-4 py-2 text-sm font-medium text-white hover:bg-primary-700 transition">
-            <span class="material-symbols-outlined text-base">add</span>
-            Create New Exam
-        </a>
-        <a href="{% url 'admin:import_questions_csv' %}"
-            class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
-            <span class="material-symbols-outlined text-base">upload_file</span>
-            Import Questions CSV
-        </a>
-        <a href="{% url 'admin:exam_participant_changelist' %}"
-            class="inline-flex items-center gap-2 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 px-4 py-2 text-sm font-medium text-base-700 dark:text-base-200 hover:bg-base-50 dark:hover:bg-base-800 transition">
-            <span class="material-symbols-outlined text-base">assignment_ind</span>
-            View All Submissions
-        </a>
-    </div>
-
     <!-- TWO-COLUMN OVERVIEW -->
     <div class="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <!-- EXAM OVERVIEW -->
@@ -86,7 +103,7 @@
                 </h2>
                 <a href="{% url 'admin:exam_exam_changelist' %}"
                     class="text-xs font-medium text-primary-600 hover:underline">
-                    View all
+                    Manage all
                 </a>
             </div>
             <div class="overflow-x-auto">
@@ -94,23 +111,34 @@
                     <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Exam</th>
-                            <th class="px-5 py-3 font-medium">Questions</th>
-                            <th class="px-5 py-3 font-medium">Attempts</th>
-                            <th class="px-5 py-3 font-medium">Avg Score</th>
-                            <th class="px-5 py-3 font-medium text-right">Export</th>
+                            <th class="px-4 py-3 font-medium">Qs</th>
+                            <th class="px-4 py-3 font-medium">Attempts</th>
+                            <th class="px-4 py-3 font-medium">Avg Score</th>
+                            <th class="px-5 py-3 font-medium text-right">Actions</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
                         {% for exam in exam_overview %}
                         <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
-                                <a href="{% url 'admin:exam_exam_change' exam.pk %}" class="hover:text-primary-600">
-                                    {{ exam.title }}
-                                </a>
+                                <div class="flex flex-col gap-0.5">
+                                    <a href="{% url 'admin:exam_exam_change' exam.pk %}" class="hover:text-primary-600">
+                                        {{ exam.title }}
+                                    </a>
+                                    <div class="flex items-center gap-1.5 text-[11px] font-normal">
+                                        {% if exam.is_active %}
+                                        <span class="text-emerald-600 dark:text-emerald-400">Active</span>
+                                        {% else %}
+                                        <span class="text-base-400">Hidden</span>
+                                        {% endif %}
+                                        <span class="text-base-300 dark:text-base-600">&bull;</span>
+                                        <span class="text-base-500 dark:text-base-400">{% if exam.proctoring_enabled %}Proctored{% else %}Practice{% endif %}</span>
+                                    </div>
+                                </div>
                             </td>
-                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.question_count }}</td>
-                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ exam.attempt_count }}</td>
-                            <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                            <td class="px-4 py-3 text-base-600 dark:text-base-300">{{ exam.question_count }}</td>
+                            <td class="px-4 py-3 text-base-600 dark:text-base-300">{{ exam.attempt_count }}</td>
+                            <td class="px-4 py-3 font-medium text-base-900 dark:text-base-100">
                                 {% if exam.avg_score is not None %}
                                 {{ exam.avg_score|floatformat:2 }}
                                 {% if exam.avg_percentage is not None %}
@@ -119,12 +147,20 @@
                                 {% else %}--{% endif %}
                             </td>
                             <td class="px-5 py-3 text-right">
-                                <a href="{% url 'admin:export_exam_csv' exam.pk %}"
-                                    class="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
-                                    title="Export exam results CSV">
-                                    <span class="material-symbols-outlined text-sm">download</span>
-                                    CSV
-                                </a>
+                                <div class="inline-flex items-center gap-3">
+                                    <a href="{% url 'admin:exam_exam_analytics' exam.pk %}"
+                                        class="inline-flex items-center gap-1 text-xs font-medium text-primary-600 hover:underline"
+                                        title="View exam analytics">
+                                        <span class="material-symbols-outlined text-sm">bar_chart</span>
+                                        Analytics
+                                    </a>
+                                    <a href="{% url 'admin:export_exam_csv' exam.pk %}"
+                                        class="inline-flex items-center gap-1 text-xs font-medium text-base-600 dark:text-base-300 hover:text-primary-600 hover:underline"
+                                        title="Export exam results CSV">
+                                        <span class="material-symbols-outlined text-sm">download</span>
+                                        CSV
+                                    </a>
+                                </div>
                             </td>
                         </tr>
                         {% empty %}
@@ -157,8 +193,8 @@
                     <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Student</th>
-                            <th class="px-5 py-3 font-medium">Exam</th>
-                            <th class="px-5 py-3 font-medium">Score</th>
+                            <th class="px-4 py-3 font-medium">Exam</th>
+                            <th class="px-4 py-3 font-medium">Score</th>
                             <th class="px-5 py-3 font-medium text-right">Details</th>
                         </tr>
                     </thead>
@@ -167,22 +203,28 @@
                         <tr class="hover:bg-base-50 dark:hover:bg-base-800">
                             <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
                                 <a href="{% url 'home:student-dashboard' %}?student_id={{ sub.user_id }}"
-                                    class="hover:text-primary-600">
+                                    class="hover:text-primary-600" title="Open student dashboard">
                                     {{ sub.user.username }}
                                 </a>
                             </td>
-                            <td class="px-5 py-3 text-base-600 dark:text-base-300">
+                            <td class="px-4 py-3 text-base-600 dark:text-base-300">
                                 <a href="{% url 'admin:exam_participant_change' sub.pk %}"
                                     class="hover:text-primary-600">
                                     {{ sub.exam.title }}
                                 </a>
                             </td>
-                            <td class="px-5 py-3 font-semibold text-primary-600 dark:text-primary-400">
+                            <td class="px-4 py-3 font-semibold text-primary-600 dark:text-primary-400">
                                 {{ sub.score }}
+                                {% if sub.warning_count > 0 %}
+                                <span class="ml-1 text-[11px] font-medium text-red-600 dark:text-red-400" title="Proctoring warnings">
+                                    ({{ sub.warning_count }}w)
+                                </span>
+                                {% endif %}
                             </td>
                             <td class="px-5 py-3 text-right text-xs">
                                 <a href="{% url 'admin:exam_participant_inspect' sub.pk %}"
-                                    class="font-medium text-primary-600 hover:underline">
+                                    class="inline-flex items-center gap-1 font-medium text-primary-600 hover:underline">
+                                    <span class="material-symbols-outlined text-sm">visibility</span>
                                     Inspect
                                 </a>
                             </td>
@@ -220,9 +262,10 @@
                     <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Student</th>
-                            <th class="px-5 py-3 font-medium">Exam</th>
-                            <th class="px-5 py-3 font-medium">Warnings</th>
-                            <th class="px-5 py-3 font-medium">Started</th>
+                            <th class="px-4 py-3 font-medium">Exam</th>
+                            <th class="px-4 py-3 font-medium">Warnings</th>
+                            <th class="px-4 py-3 font-medium">Started</th>
+                            <th class="px-5 py-3 font-medium text-right">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
@@ -234,20 +277,26 @@
                                     {{ session.user.username }}
                                 </a>
                             </td>
-                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ session.exam.title }}</td>
-                            <td class="px-5 py-3">
+                            <td class="px-4 py-3 text-base-600 dark:text-base-300">{{ session.exam.title }}</td>
+                            <td class="px-4 py-3">
                                 <span
                                     class="px-2 py-0.5 rounded text-xs font-semibold {% if session.warning_count > 0 %}bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200{% else %}bg-base-100 text-base-600 dark:bg-base-800 dark:text-base-300{% endif %}">
                                     {{ session.warning_count }}
                                 </span>
                             </td>
-                            <td class="px-5 py-3 text-xs text-base-500 dark:text-base-400">
+                            <td class="px-4 py-3 text-xs text-base-500 dark:text-base-400">
                                 {{ session.started_at|timesince }} ago
+                            </td>
+                            <td class="px-5 py-3 text-right text-xs">
+                                <a href="{% url 'admin:exam_participant_inspect' session.pk %}"
+                                    class="font-medium text-primary-600 hover:underline">
+                                    Inspect
+                                </a>
                             </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                            <td colspan="5" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
                                 No students currently taking an exam.
                             </td>
                         </tr>
@@ -265,9 +314,9 @@
                     <span class="material-symbols-outlined text-lg text-red-500">warning</span>
                     Flagged Proctoring Attempts
                 </h2>
-                <a href="{% url 'admin:exam_participant_changelist' %}"
+                <a href="{% url 'admin:exam_participant_changelist' %}?warning_count__gt=0"
                     class="text-xs font-medium text-primary-600 hover:underline">
-                    Inspect all
+                    View all
                 </a>
             </div>
             <div class="overflow-x-auto">
@@ -275,9 +324,10 @@
                     <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
                         <tr>
                             <th class="px-5 py-3 font-medium">Student</th>
-                            <th class="px-5 py-3 font-medium">Exam</th>
-                            <th class="px-5 py-3 font-medium">Warnings</th>
-                            <th class="px-5 py-3 font-medium">Status</th>
+                            <th class="px-4 py-3 font-medium">Exam</th>
+                            <th class="px-4 py-3 font-medium">Warnings</th>
+                            <th class="px-4 py-3 font-medium">Status</th>
+                            <th class="px-5 py-3 font-medium text-right">Action</th>
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-base-200 dark:divide-base-800">
@@ -289,20 +339,25 @@
                                     {{ flagged.user.username }}
                                 </a>
                             </td>
-                            <td class="px-5 py-3 text-base-600 dark:text-base-300">{{ flagged.exam.title }}</td>
-                            <td class="px-5 py-3 font-bold text-red-600 dark:text-red-400">{{ flagged.warning_count }}
-                            </td>
-                            <td class="px-5 py-3 text-xs">
+                            <td class="px-4 py-3 text-base-600 dark:text-base-300">{{ flagged.exam.title }}</td>
+                            <td class="px-4 py-3 font-bold text-red-600 dark:text-red-400">{{ flagged.warning_count }}</td>
+                            <td class="px-4 py-3 text-xs">
                                 {% if flagged.is_submitted %}
                                 <span class="text-emerald-600 dark:text-emerald-400 font-medium">Submitted</span>
                                 {% else %}
                                 <span class="text-amber-600 dark:text-amber-400 font-medium">In Progress</span>
                                 {% endif %}
                             </td>
+                            <td class="px-5 py-3 text-right text-xs">
+                                <a href="{% url 'admin:exam_participant_inspect' flagged.pk %}"
+                                    class="font-medium text-primary-600 hover:underline">
+                                    Inspect
+                                </a>
+                            </td>
                         </tr>
                         {% empty %}
                         <tr>
-                            <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                            <td colspan="5" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
                                 No proctoring warnings recorded.
                             </td>
                         </tr>
@@ -311,6 +366,55 @@
                 </table>
             </div>
         </div>
+    </div>
+
+    <!-- WORKSPACE & MANAGEMENT SHORTCUTS -->
+    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <a href="{% url 'admin:exam_category_changelist' %}"
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 hover:border-primary-400 dark:hover:border-primary-600 rounded-default p-4 shadow-xs flex items-center gap-3.5 transition">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400">
+                <span class="material-symbols-outlined text-xl">category</span>
+            </span>
+            <div>
+                <p class="text-sm font-semibold text-base-900 dark:text-base-100">Exam Topics</p>
+                <p class="text-xs text-base-500 dark:text-base-400">{{ category_count }} categories configured</p>
+            </div>
+        </a>
+
+        <a href="{% url 'admin:exam_participant_changelist' %}"
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 hover:border-primary-400 dark:hover:border-primary-600 rounded-default p-4 shadow-xs flex items-center gap-3.5 transition">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400">
+                <span class="material-symbols-outlined text-xl">assignment_ind</span>
+            </span>
+            <div>
+                <p class="text-sm font-semibold text-base-900 dark:text-base-100">All Submissions</p>
+                <p class="text-xs text-base-500 dark:text-base-400">Export CSV &amp; inspect attempts</p>
+            </div>
+        </a>
+
+        {% if is_portal_admin %}
+        <a href="{% url 'admin:home_contactmessage_changelist' %}"
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 hover:border-primary-400 dark:hover:border-primary-600 rounded-default p-4 shadow-xs flex items-center gap-3.5 transition">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400">
+                <span class="material-symbols-outlined text-xl">mail</span>
+            </span>
+            <div>
+                <p class="text-sm font-semibold text-base-900 dark:text-base-100">Support Inbox</p>
+                <p class="text-xs text-base-500 dark:text-base-400">{{ unread_messages_count }} unread message{{ unread_messages_count|pluralize }}</p>
+            </div>
+        </a>
+
+        <a href="{% url 'admin:exam_adminauditlog_changelist' %}"
+            class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 hover:border-primary-400 dark:hover:border-primary-600 rounded-default p-4 shadow-xs flex items-center gap-3.5 transition">
+            <span class="flex h-10 w-10 shrink-0 items-center justify-center rounded-default bg-primary-50 dark:bg-base-800 text-primary-600 dark:text-primary-400">
+                <span class="material-symbols-outlined text-xl">policy</span>
+            </span>
+            <div>
+                <p class="text-sm font-semibold text-base-900 dark:text-base-100">Admin Audit Log</p>
+                <p class="text-xs text-base-500 dark:text-base-400">{{ audit_log_count }} recorded events</p>
+            </div>
+        </a>
+        {% endif %}
     </div>
 </div>
 {% endblock %}

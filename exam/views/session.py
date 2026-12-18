@@ -1,5 +1,6 @@
 import json
 import random
+import secrets
 from uuid import UUID
 
 from django.contrib import messages
@@ -9,6 +10,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views import View
 
+from home.utils import get_client_ip, is_rate_limited, record_rate_limit_hit
 from ..models import Exam, Participant, ParticipantAnswer, Question
 
 
@@ -16,6 +18,37 @@ class StartExamView(LoginRequiredMixin, View):
     """Initializes exam sessions and renders the active exam page."""
 
     login_url = "home:login"
+
+    def _check_access_code(self, request: HttpRequest, exam: Exam) -> bool:
+        if not exam.access_code:
+            return True
+        session_key = f"exam_unlocked_{exam.uuid}"
+        return secrets.compare_digest(
+            str(request.session.get(session_key, "")),
+            exam.access_code,
+        )
+
+    def post(self, request: HttpRequest, exam_uuid: UUID) -> HttpResponse:
+        exam = get_object_or_404(Exam, uuid=exam_uuid)
+        if not exam.is_active:
+            messages.warning(request,
+                             f'"{exam.title}" is currently unavailable.')
+            return redirect("exam:exam_list")
+
+        client_ip = get_client_ip(request)
+        rate_key = f"exam_pin:{client_ip}:{exam.uuid}"
+        if is_rate_limited(rate_key, limit=5, timeout=300):
+            messages.error(request, "Too many incorrect access code attempts. Please try again later.")
+            return render(request, "exam/access_code.html", {"exam": exam})
+
+        entered = request.POST.get("access_code", "").strip()
+        if exam.access_code and secrets.compare_digest(entered, exam.access_code):
+            request.session[f"exam_unlocked_{exam.uuid}"] = exam.access_code
+            return redirect("exam:start_exam", exam_uuid=exam.uuid)
+
+        record_rate_limit_hit(rate_key, timeout=300)
+        messages.error(request, "Invalid exam access code.")
+        return render(request, "exam/access_code.html", {"exam": exam})
 
     def get(self, request: HttpRequest, exam_uuid: UUID) -> HttpResponse:
         exam = get_object_or_404(Exam, uuid=exam_uuid)
@@ -35,6 +68,8 @@ class StartExamView(LoginRequiredMixin, View):
         participant = (Participant.objects.filter(
             user=request.user, exam=exam,
             is_submitted=False).order_by("-attempt_number").first())
+        if participant is None and not self._check_access_code(request, exam):
+            return render(request, "exam/access_code.html", {"exam": exam})
         created = False
 
         if participant is None:
@@ -114,6 +149,13 @@ class StartExamView(LoginRequiredMixin, View):
                 selected_option__isnull=False).values_list(
                     "question_id", "selected_option_id"))
 
+        saved_text_answers = {
+            qid: txt
+            for qid, txt in ParticipantAnswer.objects.filter(
+                participant=participant).exclude(text_answer="").values_list(
+                    "question_id", "text_answer")
+        }
+
         question_ids = [{
             "id": q.pk,
             "order": idx
@@ -122,14 +164,26 @@ class StartExamView(LoginRequiredMixin, View):
         initial_question = None
         if questions:
             first_q = questions[0]
-            q_rng = random.Random(
-                f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{first_q.pk}"
-            )
-            options = list(first_q.options.all())
-            q_rng.shuffle(options)
+            if first_q.question_type == Question.QuestionType.DESCRIPTIVE:
+                options = []
+            elif first_q.question_type == Question.QuestionType.TRUE_FALSE:
+                options = sorted(
+                    first_q.options.all(),
+                    key=lambda o: (0 if o.text.strip().lower() == "true" else 1, o.pk),
+                )
+            else:
+                q_rng = random.Random(
+                    f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}-q-{first_q.pk}"
+                )
+                options = list(first_q.options.all())
+                q_rng.shuffle(options)
             initial_question = {
                 "id": first_q.pk,
+                "question_type": first_q.question_type,
+                "question_type_label": first_q.get_question_type_display(),
                 "text": first_q.text,
+                "difficulty": first_q.get_difficulty_display(),
+                "image_url": first_q.image.url if first_q.image else None,
                 "options": [{
                     "id": opt.pk,
                     "text": opt.text
@@ -144,8 +198,11 @@ class StartExamView(LoginRequiredMixin, View):
                 "question_ids_json": json.dumps(question_ids),
                 "initial_question_json": json.dumps(initial_question),
                 "saved_answers": json.dumps(saved_answers),
+                "saved_text_answers": json.dumps(saved_text_answers),
                 "participant_id": str(participant.uuid),
                 "remaining_seconds": int(remaining_seconds),
                 "initial_warning_count": participant.warning_count,
+                "proctoring_enabled": exam.proctoring_enabled,
+                "max_warnings": max(1, exam.max_warnings),
             },
         )

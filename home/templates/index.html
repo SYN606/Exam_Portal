@@ -60,16 +60,16 @@ Home | Exam Portal
 <section class="bg-indigo-950 border-y border-indigo-800/50 py-8 text-white">
   <div class="max-w-7xl mx-auto px-4 grid grid-cols-2 md:grid-cols-4 gap-6 text-center">
     <div>
-      <div class="text-3xl font-bold text-indigo-400">100+</div>
-      <div class="text-xs sm:text-sm text-gray-400 mt-1">Practice Exams</div>
+      <div class="text-3xl font-bold text-indigo-400">{{ live_exam_count|default:"100+" }}</div>
+      <div class="text-xs sm:text-sm text-gray-400 mt-1">Active Exams</div>
     </div>
     <div>
-      <div class="text-3xl font-bold text-indigo-400">10k+</div>
+      <div class="text-3xl font-bold text-indigo-400">{{ live_question_count|default:"10k+" }}</div>
       <div class="text-xs sm:text-sm text-gray-400 mt-1">Questions Available</div>
     </div>
     <div>
-      <div class="text-3xl font-bold text-indigo-400">99.9%</div>
-      <div class="text-xs sm:text-sm text-gray-400 mt-1">Uptime Reliability</div>
+      <div class="text-3xl font-bold text-indigo-400">{{ live_submission_count|default:"99.9%" }}</div>
+      <div class="text-xs sm:text-sm text-gray-400 mt-1">Completed Attempts</div>
     </div>
     <div>
       <div class="text-3xl font-bold text-indigo-400">Instant</div>

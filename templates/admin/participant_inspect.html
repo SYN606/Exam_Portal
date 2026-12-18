@@ -151,13 +151,40 @@
                         class="hover:bg-base-50 dark:hover:bg-base-800">
                         <td class="px-5 py-3 font-semibold text-base-600 dark:text-base-400">{{ row.index }}</td>
                         <td class="px-5 py-3 text-base-900 dark:text-base-100 max-w-md">{{ row.question_text }}</td>
-                        <td class="px-5 py-3 text-base-700 dark:text-base-300">{{ row.selected_text }}</td>
+                        <td class="px-5 py-3 text-base-700 dark:text-base-300">
+                            {% if row.is_descriptive %}
+                            <div class="whitespace-pre-wrap text-sm max-w-md">{{ row.selected_text }}</div>
+                            <form method="post" class="mt-2.5 flex flex-wrap items-center gap-2">
+                                {% csrf_token %}
+                                <input type="hidden" name="answer_id" value="{{ row.id }}">
+                                <input type="number" name="marks_awarded" step="0.25" min="0" max="{{ row.max_marks }}"
+                                    value="{% if row.marks_awarded is not None %}{{ row.marks_awarded }}{% endif %}"
+                                    placeholder="0 - {{ row.max_marks }}"
+                                    class="w-24 px-2.5 py-1 text-xs rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-800 text-base-900 dark:text-base-100">
+                                <input type="text" name="grader_feedback" value="{{ row.grader_feedback }}"
+                                    placeholder="Optional feedback..."
+                                    class="w-44 px-2.5 py-1 text-xs rounded-default border border-base-300 dark:border-base-700 bg-white dark:bg-base-800 text-base-900 dark:text-base-100">
+                                <button type="submit"
+                                    class="px-2.5 py-1 text-xs font-semibold rounded-default bg-primary-600 text-white hover:bg-primary-700 transition">
+                                    Save Grade
+                                </button>
+                            </form>
+                            {% else %}
+                            {{ row.selected_text }}
+                            {% endif %}
+                        </td>
                         <td class="px-5 py-3 text-base-700 dark:text-base-300">{{ row.correct_text }}</td>
                         <td class="px-5 py-3 font-semibold whitespace-nowrap">
                             {% if row.status_key == 'correct' %}
-                            <span class="px-2.5 py-1 rounded text-xs bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200">Correct</span>
+                            <span class="px-2.5 py-1 rounded text-xs bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-200">
+                                {% if row.is_descriptive %}Graded ({{ row.marks_awarded }}/{{ row.max_marks }}){% else %}Correct{% endif %}
+                            </span>
                             {% elif row.status_key == 'wrong' %}
-                            <span class="px-2.5 py-1 rounded text-xs bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200">Wrong</span>
+                            <span class="px-2.5 py-1 rounded text-xs bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-200">
+                                {% if row.is_descriptive %}Graded (0/{{ row.max_marks }}){% else %}Wrong{% endif %}
+                            </span>
+                            {% elif row.status_key == 'pending' %}
+                            <span class="px-2.5 py-1 rounded text-xs bg-indigo-100 text-indigo-700 dark:bg-indigo-900 dark:text-indigo-200">Pending Grade</span>
                             {% else %}
                             <span class="px-2.5 py-1 rounded text-xs bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-200">Skipped</span>
                             {% endif %}

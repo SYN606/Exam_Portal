@@ -5,6 +5,7 @@ from django.shortcuts import redirect, render
 from django.views import View
 from django.views.generic import TemplateView
 
+from exam.models import Exam, Participant, Question
 from home.forms import ContactForm
 from home.models import ContactMessage
 from home.utils import get_client_ip, is_rate_limited, record_rate_limit_hit
@@ -14,6 +15,13 @@ logger = logging.getLogger(__name__)
 
 class HomePageView(TemplateView):
     template_name = "index.html"
+
+    def get_context_data(self, **kwargs):
+        context = super().get_context_data(**kwargs)
+        context["live_exam_count"] = Exam.objects.filter(is_active=True).count()
+        context["live_question_count"] = Question.objects.count()
+        context["live_submission_count"] = Participant.objects.filter(is_submitted=True).count()
+        return context
 
 
 class AboutView(TemplateView):
