@@ -7,8 +7,12 @@ dependencies = [
     "asgiref==3.9.1",
     "django",
     "django-unfold>=0.111.0",
+    "email-validator>=2.4.0",
+    "google-auth>=2.63.7",
     "gunicorn>=23.0.0",
+    "python-disposable>=0.0.106",
     "python-dotenv==1.1.1",
+    "requests>=2.34.2",
     "sqlparse==0.5.3",
     "whitenoise>=6.12.0",
 ]

@@ -69,7 +69,8 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
             "value": exam_counts["active"] or 0,
             "subtitle": f"{exam_counts['total'] or 0} total exams",
             "icon": "school",
-            "url": f"{reverse('admin:exam_exam_changelist')}?is_active__exact=1",
+            "url":
+            f"{reverse('admin:exam_exam_changelist')}?is_active__exact=1",
         },
         {
             "title": "Question Bank",
@@ -79,37 +80,56 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
             "url": reverse("admin:exam_question_changelist"),
         },
         {
-            "title": "Exam Submissions",
-            "value": participant_stats["submitted"] or 0,
-            "subtitle": f"{participant_stats['in_progress'] or 0} in progress",
-            "icon": "assignment_turned_in",
-            "url": f"{reverse('admin:exam_participant_changelist')}?is_submitted__exact=1",
+            "title":
+            "Exam Submissions",
+            "value":
+            participant_stats["submitted"] or 0,
+            "subtitle":
+            f"{participant_stats['in_progress'] or 0} in progress",
+            "icon":
+            "assignment_turned_in",
+            "url":
+            f"{reverse('admin:exam_participant_changelist')}?is_submitted__exact=1",
         },
         {
-            "title": "Average Score",
-            "value": round(participant_stats["avg_score"] or 0.0, 2),
+            "title":
+            "Average Score",
+            "value":
+            round(participant_stats["avg_score"] or 0.0, 2),
             "subtitle":
             f"{participant_stats['flagged'] or 0} flagged attempts",
-            "icon": "analytics",
-            "url": f"{reverse('admin:exam_participant_changelist')}?warning_count__gt=0",
+            "icon":
+            "analytics",
+            "url":
+            f"{reverse('admin:exam_participant_changelist')}?warning_count__gt=0",
         },
     ]
 
     unread_messages_count = 0
     student_count = 0
+    google_oauth_count = 0
+    google_oauth_users = []
     audit_log_count = 0
     category_count = Category.objects.count()
     if is_admin:
         student_count = User.objects.filter(role=User.Role.STUDENT).count()
+        google_oauth_qs = User.objects.filter(password__startswith="!").order_by("-date_joined")
+        google_oauth_count = google_oauth_qs.count()
+        google_oauth_users = list(google_oauth_qs[:6])
         unread_messages_count = ContactMessage.objects.filter(
             status=ContactMessage.Status.NEW).count()
         audit_log_count = AdminAuditLog.objects.count()
         kpis.append({
-            "title": "Registered Students",
-            "value": student_count,
-            "subtitle": f"{unread_messages_count} unread messages",
-            "icon": "group",
-            "url": f"{reverse('admin:home_user_changelist')}?role__exact=STUDENT",
+            "title":
+            "Registered Students",
+            "value":
+            student_count,
+            "subtitle":
+            f"{google_oauth_count} Google OAuth · {unread_messages_count} unread",
+            "icon":
+            "group",
+            "url":
+            f"{reverse('admin:home_user_changelist')}?role__exact=STUDENT",
         })
 
     recent_submissions = (participant_qs.filter(
@@ -151,6 +171,8 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
         "exam_overview": exam_overview,
         "unread_messages_count": unread_messages_count,
         "student_count": student_count,
+        "google_oauth_count": google_oauth_count,
+        "google_oauth_users": google_oauth_users,
         "category_count": category_count,
         "audit_log_count": audit_log_count,
     })

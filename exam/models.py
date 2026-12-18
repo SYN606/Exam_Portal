@@ -16,7 +16,8 @@ def validate_question_image(file_obj) -> None:
         return
     name = (getattr(file_obj, "name", "") or "").lower()
     if not name.endswith(ALLOWED_IMAGE_EXTENSIONS):
-        raise ValidationError("Only PNG, JPG, JPEG, and WEBP images are allowed.")
+        raise ValidationError(
+            "Only PNG, JPG, JPEG, and WEBP images are allowed.")
     if getattr(file_obj, "size", 0) > MAX_QUESTION_IMAGE_BYTES:
         raise ValidationError("Question image must be 2 MB or smaller.")
     try:
@@ -29,7 +30,9 @@ def validate_question_image(file_obj) -> None:
     is_jpeg = header.startswith(b"\xff\xd8\xff")
     is_webp = header[:4] == b"RIFF" and header[8:12] == b"WEBP"
     if header and not (is_png or is_jpeg or is_webp):
-        raise ValidationError("Invalid image file header. Please upload a valid PNG, JPG, or WEBP image.")
+        raise ValidationError(
+            "Invalid image file header. Please upload a valid PNG, JPG, or WEBP image."
+        )
 
 
 class Category(models.Model):
@@ -65,7 +68,8 @@ class Exam(models.Model):
     pass_percentage = models.FloatField(
         null=True,
         blank=True,
-        help_text="Minimum percentage (0-100) required to pass (leave blank for no pass/fail grade).",
+        help_text=
+        "Minimum percentage (0-100) required to pass (leave blank for no pass/fail grade).",
     )
     questions_to_serve = models.PositiveIntegerField(
         null=True,
@@ -87,7 +91,8 @@ class Exam(models.Model):
     )
     proctoring_enabled = models.BooleanField(
         default=True,
-        help_text="Enforce fullscreen mode, anti-copy, and tab-switch warnings.",
+        help_text=
+        "Enforce fullscreen mode, anti-copy, and tab-switch warnings.",
     )
     max_warnings = models.PositiveIntegerField(
         default=3,
@@ -135,6 +140,7 @@ class Exam(models.Model):
 
 
 class Question(models.Model):
+
     class QuestionType(models.TextChoices):
         MCQ = "MCQ", "Multiple Choice"
         TRUE_FALSE = "TRUE_FALSE", "True / False"
@@ -254,7 +260,8 @@ class Participant(models.Model):
         if prefetched_answers is not None:
             answers = prefetched_answers
         else:
-            answers = list(self.answers.select_related("question", "selected_option"))
+            answers = list(
+                self.answers.select_related("question", "selected_option"))
 
         if total_questions is not None:
             all_questions_count = total_questions
@@ -268,7 +275,8 @@ class Participant(models.Model):
         objective_wrong = 0
 
         for answer in answers:
-            q_type = getattr(answer.question, "question_type", Question.QuestionType.MCQ)
+            q_type = getattr(answer.question, "question_type",
+                             Question.QuestionType.MCQ)
             if q_type == Question.QuestionType.DESCRIPTIVE:
                 has_text = bool((answer.text_answer or "").strip())
                 if has_text:
@@ -294,18 +302,19 @@ class Participant(models.Model):
         self.total_correct = correct
         self.total_wrong = wrong
         self.total_unanswered = unanswered
-        objective_score = (objective_correct * self.exam.marks_per_question) - (
-            objective_wrong * self.exam.negative_marks
-        )
+        objective_score = (objective_correct * self.exam.marks_per_question
+                           ) - (objective_wrong * self.exam.negative_marks)
         self.score = max(0.0, round(objective_score + descriptive_marks, 2))
-        total_possible = round(all_questions_count * self.exam.marks_per_question, 2)
+        total_possible = round(
+            all_questions_count * self.exam.marks_per_question, 2)
         if self.exam.pass_percentage is not None and total_possible > 0:
             pct = max(0.0, min(100.0, (self.score / total_possible) * 100))
             self.passed = pct >= self.exam.pass_percentage
         else:
             self.passed = None
         self.save(update_fields=[
-            "total_correct", "total_wrong", "total_unanswered", "score", "passed"
+            "total_correct", "total_wrong", "total_unanswered", "score",
+            "passed"
         ])
 
 
@@ -334,14 +343,17 @@ class ParticipantAnswer(models.Model):
 
     @property
     def is_answered(self) -> bool:
-        if getattr(self.question, "question_type", Question.QuestionType.MCQ) == Question.QuestionType.DESCRIPTIVE:
+        if getattr(self.question, "question_type", Question.QuestionType.MCQ
+                   ) == Question.QuestionType.DESCRIPTIVE:
             return bool((self.text_answer or "").strip())
         return self.selected_option_id is not None
 
     @property
     def is_correct(self) -> bool:
-        if getattr(self.question, "question_type", Question.QuestionType.MCQ) == Question.QuestionType.DESCRIPTIVE:
-            return bool(self.marks_awarded is not None and self.marks_awarded > 0)
+        if getattr(self.question, "question_type", Question.QuestionType.MCQ
+                   ) == Question.QuestionType.DESCRIPTIVE:
+            return bool(self.marks_awarded is not None
+                        and self.marks_awarded > 0)
         return bool(self.selected_option and self.selected_option.is_correct)
 
     def __str__(self):

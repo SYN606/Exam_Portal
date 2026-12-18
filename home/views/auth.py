@@ -9,9 +9,13 @@ from django.core.validators import validate_email
 from django.contrib import messages
 from django.core.cache import cache
 
-from home.models import User
+from django.db import transaction
+from django.db.models import Q
+from home.models import ContactMessage, User
+from home.email_policy import validate_trusted_email_domain
 from home.forms import LoginForm, RegisterForm, ResetPasswordStep1Form, ResetPasswordStep2Form
 from home.utils import get_client_ip, is_rate_limited, record_rate_limit_hit
+from home.views.google_oauth import is_google_oauth_enabled
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +28,8 @@ class RegisterView(View):
             return redirect("home:homepage")
 
         return render(request, self.template_name, {
-            "questions": User.SecurityQuestion.choices
+            "questions": User.SecurityQuestion.choices,
+            "google_oauth_enabled": is_google_oauth_enabled(),
         })
 
     def post(self, request):
@@ -61,7 +66,9 @@ class LoginView(View):
     def get(self, request):
         if request.user.is_authenticated:
             return redirect("home:homepage")
-        return render(request, self.template_name)
+        return render(request, self.template_name, {
+            "google_oauth_enabled": is_google_oauth_enabled(),
+        })
 
     def post(self, request):
         if request.user.is_authenticated:
@@ -267,8 +274,9 @@ class ProfileView(LoginRequiredMixin, View):
         if email and email != user.email:
             try:
                 validate_email(email)
-            except ValidationError:
-                messages.error(request, "Please enter a valid email address.")
+                validate_trusted_email_domain(email)
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0] if exc.messages else "Please enter a valid email address.")
                 return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
             if User.objects.filter(email__iexact=email).exclude(pk=user.pk).exists():
                 messages.error(request, "That email address is already in use.")
@@ -302,3 +310,43 @@ class ProfileView(LoginRequiredMixin, View):
             update_session_auth_hash(request, user)
         messages.success(request, "Profile settings updated successfully.")
         return redirect("home:profile")
+
+
+class DeleteAccountView(LoginRequiredMixin, View):
+    """Permanently delete the authenticated user's account and all associated data."""
+
+    login_url = "home:login"
+
+    def get(self, request):
+        return redirect("home:profile")
+
+    def post(self, request):
+        user = request.user
+        if user.is_superuser:
+            messages.error(request, "Superuser accounts cannot be deleted from the profile page.")
+            return redirect("home:profile")
+
+        confirm_text = request.POST.get("confirm_delete", "").strip()
+        if confirm_text != "DELETE":
+            messages.error(request, "Please type DELETE to confirm account deletion.")
+            return redirect("home:profile")
+
+        if user.has_usable_password():
+            current_password = request.POST.get("current_password", "")
+            if not user.check_password(current_password):
+                messages.error(request, "Current password is incorrect.")
+                return redirect("home:profile")
+
+        username = user.username
+        email = user.email
+        with transaction.atomic():
+            if email:
+                ContactMessage.objects.filter(Q(user=user) | Q(email__iexact=email)).delete()
+            else:
+                ContactMessage.objects.filter(user=user).delete()
+            auth_logout(request)
+            user.delete()
+
+        logger.info("User permanently deleted account: username=%s", username)
+        messages.success(request, "Your account and all associated data have been permanently deleted.")
+        return redirect("home:homepage")

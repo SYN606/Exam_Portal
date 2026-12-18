@@ -18,7 +18,8 @@ def _parse_valid_ip(raw: str) -> str | None:
 
 def get_client_ip(request) -> str:
     """Return validated client IP, trusting proxy headers only from trusted proxies."""
-    trusted_proxies = set(getattr(settings, "TRUSTED_PROXY_IPS", DEFAULT_TRUSTED_PROXIES))
+    trusted_proxies = set(
+        getattr(settings, "TRUSTED_PROXY_IPS", DEFAULT_TRUSTED_PROXIES))
     raw_remote = (request.META.get("REMOTE_ADDR") or "").strip()
     remote_ip = _parse_valid_ip(raw_remote)
 

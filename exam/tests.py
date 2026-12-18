@@ -190,9 +190,12 @@ class ExamLogicAndScoringTests(TestCase):
         wrong_resp = self.client.post(url, {"access_code": "WRONG"})
         self.assertContains(wrong_resp, "Invalid exam access code")
 
-        ok_resp = self.client.post(url, {"access_code": "SECRET99"}, follow=True)
+        ok_resp = self.client.post(url, {"access_code": "SECRET99"},
+                                   follow=True)
         self.assertEqual(ok_resp.status_code, 200)
-        self.assertTrue(Participant.objects.filter(user=self.user, exam=self.exam).exists())
+        self.assertTrue(
+            Participant.objects.filter(user=self.user,
+                                       exam=self.exam).exists())
 
     def test_pass_percentage_leaderboard_time_tracking_and_practice_mode(self):
         """Verify pass/fail snapshot, leaderboard, clamped time tracking, and practice mode."""
@@ -201,13 +204,17 @@ class ExamLogicAndScoringTests(TestCase):
         self.exam.proctoring_enabled = False
         self.exam.save()
 
-        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         participant = Participant.objects.get(user=self.user, exam=self.exam)
 
         # Practice mode ignores proctoring warnings
         warn_resp = self.client.post(
             reverse("exam:record_warning"),
-            data=json.dumps({"participant_id": str(participant.uuid), "reason": "Tab switch"}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "reason": "Tab switch"
+            }),
             content_type="application/json",
         )
         self.assertEqual(warn_resp.status_code, 200)
@@ -227,19 +234,27 @@ class ExamLogicAndScoringTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(save_resp.status_code, 200)
-        ans = ParticipantAnswer.objects.get(participant=participant, question=self.q1)
+        ans = ParticipantAnswer.objects.get(participant=participant,
+                                            question=self.q1)
         self.assertEqual(ans.time_spent_seconds, 15)
 
         # Submit and verify passed + leaderboard on result page
         self.client.post(
             reverse("exam:submit_exam"),
-            data=json.dumps({"participant_id": str(participant.uuid), "answers": {str(self.q1.pk): self.opt1_q1.pk}}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "answers": {
+                    str(self.q1.pk): self.opt1_q1.pk
+                }
+            }),
             content_type="application/json",
         )
         participant.refresh_from_db()
         self.assertTrue(participant.passed)
 
-        result_resp = self.client.get(reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+        result_resp = self.client.get(
+            reverse("exam:result_page",
+                    kwargs={"participant_uuid": participant.uuid}))
         self.assertContains(result_resp, "Passed")
         self.assertContains(result_resp, "Certificate of Achievement")
         self.assertContains(result_resp, "Exam Leaderboard")
@@ -256,16 +271,21 @@ class ExamLogicAndScoringTests(TestCase):
         admin_client = Client()
         admin_client.login(username="admin_ana", password="ComplexPass123!@#")
 
-        ana_resp = admin_client.get(reverse("admin:exam_exam_analytics", args=[self.exam.pk]))
+        ana_resp = admin_client.get(
+            reverse("admin:exam_exam_analytics", args=[self.exam.pk]))
         self.assertEqual(ana_resp.status_code, 200)
         self.assertContains(ana_resp, self.q1.text)
 
         admin_client.post(
             reverse("admin:exam_exam_changelist"),
-            {"action": "deactivate_exams", "_selected_action": [str(self.exam.pk)]},
+            {
+                "action": "deactivate_exams",
+                "_selected_action": [str(self.exam.pk)]
+            },
             follow=True,
         )
-        self.assertTrue(AdminAuditLog.objects.filter(action="exam.deactivated").exists())
+        self.assertTrue(
+            AdminAuditLog.objects.filter(action="exam.deactivated").exists())
 
     def test_true_false_and_descriptive_question_flow(self):
         """True/False auto-grades and Descriptive saves, submits, and supports manual grading."""
@@ -275,7 +295,9 @@ class ExamLogicAndScoringTests(TestCase):
             text="Python is dynamically typed.",
             order=2,
         )
-        tf_true = Option.objects.create(question=tf_q, text="True", is_correct=True)
+        tf_true = Option.objects.create(question=tf_q,
+                                        text="True",
+                                        is_correct=True)
         Option.objects.create(question=tf_q, text="False", is_correct=False)
 
         desc_q = Question.objects.create(
@@ -286,7 +308,8 @@ class ExamLogicAndScoringTests(TestCase):
         )
 
         self.client.force_login(self.user)
-        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         participant = Participant.objects.get(user=self.user, exam=self.exam)
 
         # Save True/False and Descriptive answers via SaveAnswerView
@@ -304,9 +327,12 @@ class ExamLogicAndScoringTests(TestCase):
         desc_save = self.client.post(
             reverse("exam:save_answer"),
             data=json.dumps({
-                "participant_id": str(participant.uuid),
-                "question_id": desc_q.pk,
-                "text_answer": "Dict keys must be hashable so their hash never changes.",
+                "participant_id":
+                str(participant.uuid),
+                "question_id":
+                desc_q.pk,
+                "text_answer":
+                "Dict keys must be hashable so their hash never changes.",
             }),
             content_type="application/json",
         )
@@ -317,8 +343,14 @@ class ExamLogicAndScoringTests(TestCase):
             reverse("exam:submit_exam"),
             data=json.dumps({
                 "participant_id": str(participant.uuid),
-                "answers": {str(self.q1.pk): self.opt1_q1.pk, str(tf_q.pk): tf_true.pk},
-                "text_answers": {str(desc_q.pk): "Dict keys must be hashable so their hash never changes."},
+                "answers": {
+                    str(self.q1.pk): self.opt1_q1.pk,
+                    str(tf_q.pk): tf_true.pk
+                },
+                "text_answers": {
+                    str(desc_q.pk):
+                    "Dict keys must be hashable so their hash never changes."
+                },
             }),
             content_type="application/json",
         )
@@ -334,8 +366,10 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
         )
         admin_client = Client()
-        admin_client.login(username="admin_grader", password="ComplexPass123!@#")
-        desc_ans = ParticipantAnswer.objects.get(participant=participant, question=desc_q)
+        admin_client.login(username="admin_grader",
+                           password="ComplexPass123!@#")
+        desc_ans = ParticipantAnswer.objects.get(participant=participant,
+                                                 question=desc_q)
         grade_resp = admin_client.post(
             reverse("admin:exam_participant_inspect", args=[participant.pk]),
             {
@@ -351,7 +385,8 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(participant.pending_descriptive_count, 0)
 
         result_resp = self.client.get(
-            reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+            reverse("exam:result_page",
+                    kwargs={"participant_uuid": participant.uuid}))
         self.assertContains(result_resp, "Clear and accurate explanation.")
 
     def test_csv_import_supports_true_false_and_descriptive(self):
@@ -364,29 +399,37 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
         )
         admin_client = Client()
-        admin_client.login(username="admin_csv_types", password="ComplexPass123!@#")
+        admin_client.login(username="admin_csv_types",
+                           password="ComplexPass123!@#")
 
         csv_body = (
             "question_type,question,option_a,option_b,option_c,option_d,correct_option,explanation,order\n"
             "MCQ,What is 1+1?,1,2,3,4,B,1 plus 1 is 2,10\n"
             "TRUE_FALSE,Sun rises in the east.,,,,,True,Fact,11\n"
-            "DESCRIPTIVE,Define polymorphism.,,,,,,,12\n"
-        ).encode("utf-8")
-        csv_file = SimpleUploadedFile("mixed.csv", csv_body, content_type="text/csv")
+            "DESCRIPTIVE,Define polymorphism.,,,,,,,12\n").encode("utf-8")
+        csv_file = SimpleUploadedFile("mixed.csv",
+                                      csv_body,
+                                      content_type="text/csv")
 
         resp = admin_client.post(
             reverse("admin:import_questions_csv"),
-            {"exam_id": self.exam.pk, "csv_file": csv_file},
+            {
+                "exam_id": self.exam.pk,
+                "csv_file": csv_file
+            },
             follow=True,
         )
         self.assertEqual(resp.status_code, 200)
-        tf_q = Question.objects.get(exam=self.exam, text="Sun rises in the east.")
+        tf_q = Question.objects.get(exam=self.exam,
+                                    text="Sun rises in the east.")
         self.assertEqual(tf_q.question_type, Question.QuestionType.TRUE_FALSE)
         self.assertEqual(tf_q.options.count(), 2)
         self.assertTrue(tf_q.options.get(text="True").is_correct)
 
-        desc_q = Question.objects.get(exam=self.exam, text="Define polymorphism.")
-        self.assertEqual(desc_q.question_type, Question.QuestionType.DESCRIPTIVE)
+        desc_q = Question.objects.get(exam=self.exam,
+                                      text="Define polymorphism.")
+        self.assertEqual(desc_q.question_type,
+                         Question.QuestionType.DESCRIPTIVE)
         self.assertEqual(desc_q.options.count(), 0)
 
         # Descriptive sample CSV must not include option/correct_option answer columns
@@ -406,12 +449,17 @@ class ExamLogicAndScoringTests(TestCase):
         )
         desc_resp = admin_client.post(
             reverse("admin:import_questions_csv"),
-            {"exam_id": self.exam.pk, "default_question_type": "DESCRIPTIVE", "csv_file": desc_only_csv},
+            {
+                "exam_id": self.exam.pk,
+                "default_question_type": "DESCRIPTIVE",
+                "csv_file": desc_only_csv
+            },
             follow=True,
         )
         self.assertEqual(desc_resp.status_code, 200)
         self.assertEqual(
-            Question.objects.get(exam=self.exam, text="What is HTTP?").question_type,
+            Question.objects.get(exam=self.exam,
+                                 text="What is HTTP?").question_type,
             Question.QuestionType.DESCRIPTIVE,
         )
 
@@ -1025,9 +1073,12 @@ class ExamLogicAndScoringTests(TestCase):
         wrong_resp = self.client.post(url, {"access_code": "WRONG"})
         self.assertContains(wrong_resp, "Invalid exam access code")
 
-        ok_resp = self.client.post(url, {"access_code": "SECRET99"}, follow=True)
+        ok_resp = self.client.post(url, {"access_code": "SECRET99"},
+                                   follow=True)
         self.assertEqual(ok_resp.status_code, 200)
-        self.assertTrue(Participant.objects.filter(user=self.user, exam=self.exam).exists())
+        self.assertTrue(
+            Participant.objects.filter(user=self.user,
+                                       exam=self.exam).exists())
 
     def test_pass_percentage_leaderboard_time_tracking_and_practice_mode(self):
         """Verify pass/fail snapshot, leaderboard, clamped time tracking, and practice mode."""
@@ -1036,13 +1087,17 @@ class ExamLogicAndScoringTests(TestCase):
         self.exam.proctoring_enabled = False
         self.exam.save()
 
-        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         participant = Participant.objects.get(user=self.user, exam=self.exam)
 
         # Practice mode ignores proctoring warnings
         warn_resp = self.client.post(
             reverse("exam:record_warning"),
-            data=json.dumps({"participant_id": str(participant.uuid), "reason": "Tab switch"}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "reason": "Tab switch"
+            }),
             content_type="application/json",
         )
         self.assertEqual(warn_resp.status_code, 200)
@@ -1062,19 +1117,27 @@ class ExamLogicAndScoringTests(TestCase):
             content_type="application/json",
         )
         self.assertEqual(save_resp.status_code, 200)
-        ans = ParticipantAnswer.objects.get(participant=participant, question=self.q1)
+        ans = ParticipantAnswer.objects.get(participant=participant,
+                                            question=self.q1)
         self.assertEqual(ans.time_spent_seconds, 15)
 
         # Submit and verify passed + leaderboard on result page
         self.client.post(
             reverse("exam:submit_exam"),
-            data=json.dumps({"participant_id": str(participant.uuid), "answers": {str(self.q1.pk): self.opt1_q1.pk}}),
+            data=json.dumps({
+                "participant_id": str(participant.uuid),
+                "answers": {
+                    str(self.q1.pk): self.opt1_q1.pk
+                }
+            }),
             content_type="application/json",
         )
         participant.refresh_from_db()
         self.assertTrue(participant.passed)
 
-        result_resp = self.client.get(reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+        result_resp = self.client.get(
+            reverse("exam:result_page",
+                    kwargs={"participant_uuid": participant.uuid}))
         self.assertContains(result_resp, "Passed")
         self.assertContains(result_resp, "Certificate of Achievement")
         self.assertContains(result_resp, "Exam Leaderboard")
@@ -1091,16 +1154,21 @@ class ExamLogicAndScoringTests(TestCase):
         admin_client = Client()
         admin_client.login(username="admin_ana", password="ComplexPass123!@#")
 
-        ana_resp = admin_client.get(reverse("admin:exam_exam_analytics", args=[self.exam.pk]))
+        ana_resp = admin_client.get(
+            reverse("admin:exam_exam_analytics", args=[self.exam.pk]))
         self.assertEqual(ana_resp.status_code, 200)
         self.assertContains(ana_resp, self.q1.text)
 
         admin_client.post(
             reverse("admin:exam_exam_changelist"),
-            {"action": "deactivate_exams", "_selected_action": [str(self.exam.pk)]},
+            {
+                "action": "deactivate_exams",
+                "_selected_action": [str(self.exam.pk)]
+            },
             follow=True,
         )
-        self.assertTrue(AdminAuditLog.objects.filter(action="exam.deactivated").exists())
+        self.assertTrue(
+            AdminAuditLog.objects.filter(action="exam.deactivated").exists())
 
     def test_true_false_and_descriptive_question_flow(self):
         """True/False auto-grades and Descriptive saves, submits, and supports manual grading."""
@@ -1110,7 +1178,9 @@ class ExamLogicAndScoringTests(TestCase):
             text="Python is dynamically typed.",
             order=2,
         )
-        tf_true = Option.objects.create(question=tf_q, text="True", is_correct=True)
+        tf_true = Option.objects.create(question=tf_q,
+                                        text="True",
+                                        is_correct=True)
         Option.objects.create(question=tf_q, text="False", is_correct=False)
 
         desc_q = Question.objects.create(
@@ -1121,7 +1191,8 @@ class ExamLogicAndScoringTests(TestCase):
         )
 
         self.client.force_login(self.user)
-        self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.client.get(
+            reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
         participant = Participant.objects.get(user=self.user, exam=self.exam)
 
         # Save True/False and Descriptive answers via SaveAnswerView
@@ -1139,9 +1210,12 @@ class ExamLogicAndScoringTests(TestCase):
         desc_save = self.client.post(
             reverse("exam:save_answer"),
             data=json.dumps({
-                "participant_id": str(participant.uuid),
-                "question_id": desc_q.pk,
-                "text_answer": "Dict keys must be hashable so their hash never changes.",
+                "participant_id":
+                str(participant.uuid),
+                "question_id":
+                desc_q.pk,
+                "text_answer":
+                "Dict keys must be hashable so their hash never changes.",
             }),
             content_type="application/json",
         )
@@ -1152,8 +1226,14 @@ class ExamLogicAndScoringTests(TestCase):
             reverse("exam:submit_exam"),
             data=json.dumps({
                 "participant_id": str(participant.uuid),
-                "answers": {str(self.q1.pk): self.opt1_q1.pk, str(tf_q.pk): tf_true.pk},
-                "text_answers": {str(desc_q.pk): "Dict keys must be hashable so their hash never changes."},
+                "answers": {
+                    str(self.q1.pk): self.opt1_q1.pk,
+                    str(tf_q.pk): tf_true.pk
+                },
+                "text_answers": {
+                    str(desc_q.pk):
+                    "Dict keys must be hashable so their hash never changes."
+                },
             }),
             content_type="application/json",
         )
@@ -1169,8 +1249,10 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
         )
         admin_client = Client()
-        admin_client.login(username="admin_grader", password="ComplexPass123!@#")
-        desc_ans = ParticipantAnswer.objects.get(participant=participant, question=desc_q)
+        admin_client.login(username="admin_grader",
+                           password="ComplexPass123!@#")
+        desc_ans = ParticipantAnswer.objects.get(participant=participant,
+                                                 question=desc_q)
         grade_resp = admin_client.post(
             reverse("admin:exam_participant_inspect", args=[participant.pk]),
             {
@@ -1186,7 +1268,8 @@ class ExamLogicAndScoringTests(TestCase):
         self.assertEqual(participant.pending_descriptive_count, 0)
 
         result_resp = self.client.get(
-            reverse("exam:result_page", kwargs={"participant_uuid": participant.uuid}))
+            reverse("exam:result_page",
+                    kwargs={"participant_uuid": participant.uuid}))
         self.assertContains(result_resp, "Clear and accurate explanation.")
 
     def test_csv_import_supports_true_false_and_descriptive(self):
@@ -1199,29 +1282,37 @@ class ExamLogicAndScoringTests(TestCase):
             password="ComplexPass123!@#",
         )
         admin_client = Client()
-        admin_client.login(username="admin_csv_types", password="ComplexPass123!@#")
+        admin_client.login(username="admin_csv_types",
+                           password="ComplexPass123!@#")
 
         csv_body = (
             "question_type,question,option_a,option_b,option_c,option_d,correct_option,explanation,order\n"
             "MCQ,What is 1+1?,1,2,3,4,B,1 plus 1 is 2,10\n"
             "TRUE_FALSE,Sun rises in the east.,,,,,True,Fact,11\n"
-            "DESCRIPTIVE,Define polymorphism.,,,,,,,12\n"
-        ).encode("utf-8")
-        csv_file = SimpleUploadedFile("mixed.csv", csv_body, content_type="text/csv")
+            "DESCRIPTIVE,Define polymorphism.,,,,,,,12\n").encode("utf-8")
+        csv_file = SimpleUploadedFile("mixed.csv",
+                                      csv_body,
+                                      content_type="text/csv")
 
         resp = admin_client.post(
             reverse("admin:import_questions_csv"),
-            {"exam_id": self.exam.pk, "csv_file": csv_file},
+            {
+                "exam_id": self.exam.pk,
+                "csv_file": csv_file
+            },
             follow=True,
         )
         self.assertEqual(resp.status_code, 200)
-        tf_q = Question.objects.get(exam=self.exam, text="Sun rises in the east.")
+        tf_q = Question.objects.get(exam=self.exam,
+                                    text="Sun rises in the east.")
         self.assertEqual(tf_q.question_type, Question.QuestionType.TRUE_FALSE)
         self.assertEqual(tf_q.options.count(), 2)
         self.assertTrue(tf_q.options.get(text="True").is_correct)
 
-        desc_q = Question.objects.get(exam=self.exam, text="Define polymorphism.")
-        self.assertEqual(desc_q.question_type, Question.QuestionType.DESCRIPTIVE)
+        desc_q = Question.objects.get(exam=self.exam,
+                                      text="Define polymorphism.")
+        self.assertEqual(desc_q.question_type,
+                         Question.QuestionType.DESCRIPTIVE)
         self.assertEqual(desc_q.options.count(), 0)
 
         # Descriptive sample CSV must not include option/correct_option answer columns
@@ -1241,11 +1332,16 @@ class ExamLogicAndScoringTests(TestCase):
         )
         desc_resp = admin_client.post(
             reverse("admin:import_questions_csv"),
-            {"exam_id": self.exam.pk, "default_question_type": "DESCRIPTIVE", "csv_file": desc_only_csv},
+            {
+                "exam_id": self.exam.pk,
+                "default_question_type": "DESCRIPTIVE",
+                "csv_file": desc_only_csv
+            },
             follow=True,
         )
         self.assertEqual(desc_resp.status_code, 200)
         self.assertEqual(
-            Question.objects.get(exam=self.exam, text="What is HTTP?").question_type,
+            Question.objects.get(exam=self.exam,
+                                 text="What is HTTP?").question_type,
             Question.QuestionType.DESCRIPTIVE,
         )

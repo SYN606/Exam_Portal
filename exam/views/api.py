@@ -59,14 +59,17 @@ class SaveAnswerView(LoginRequiredMixin, View):
                                             exam=exam)
             max_secs = exam.duration * 60
             try:
-                delta = max(0, min(int(data.get("time_spent_delta", 0) or 0), max_secs))
+                delta = max(
+                    0, min(int(data.get("time_spent_delta", 0) or 0),
+                           max_secs))
             except (ValueError, TypeError):
                 delta = 0
 
             if question.question_type == Question.QuestionType.DESCRIPTIVE:
                 raw_text = data.get("text_answer")
                 if raw_text is not None and not isinstance(raw_text, str):
-                    return JsonResponse({"error": "Invalid text answer"}, status=400)
+                    return JsonResponse({"error": "Invalid text answer"},
+                                        status=400)
                 text_val = raw_text[:20000] if raw_text is not None else ""
                 answer_obj, _ = ParticipantAnswer.objects.get_or_create(
                     participant=participant, question=question)
@@ -88,9 +91,11 @@ class SaveAnswerView(LoginRequiredMixin, View):
                     participant=participant, question=question)
                 answer_obj.selected_option = None
                 if delta > 0:
-                    answer_obj.time_spent_seconds = min(max_secs, (answer_obj.time_spent_seconds or 0) + delta)
-                answer_obj.save(
-                    update_fields=["selected_option", "time_spent_seconds", "answered_at"])
+                    answer_obj.time_spent_seconds = min(
+                        max_secs, (answer_obj.time_spent_seconds or 0) + delta)
+                answer_obj.save(update_fields=[
+                    "selected_option", "time_spent_seconds", "answered_at"
+                ])
                 return JsonResponse({"message": "cleared"})
 
             option = Option.objects.get(id=selected_opt_id, question=question)
@@ -100,8 +105,11 @@ class SaveAnswerView(LoginRequiredMixin, View):
 
             answer_obj.selected_option = option
             if delta > 0:
-                answer_obj.time_spent_seconds = min(max_secs, (answer_obj.time_spent_seconds or 0) + delta)
-            answer_obj.save(update_fields=["selected_option", "time_spent_seconds", "answered_at"])
+                answer_obj.time_spent_seconds = min(
+                    max_secs, (answer_obj.time_spent_seconds or 0) + delta)
+            answer_obj.save(update_fields=[
+                "selected_option", "time_spent_seconds", "answered_at"
+            ])
             return JsonResponse({"message": "saved"})
 
         except (
@@ -188,7 +196,8 @@ class SubmitExamView(LoginRequiredMixin, View):
                     qid_str = str(ans.question_id)
                     if qid_str in text_answers:
                         raw_new = text_answers.get(qid_str)
-                        new_text = raw_new[:20000] if isinstance(raw_new, str) else ""
+                        new_text = raw_new[:20000] if isinstance(raw_new,
+                                                                 str) else ""
                         if ans.text_answer != new_text:
                             ans.text_answer = new_text
                             text_to_update.append(ans)
@@ -230,11 +239,16 @@ class SubmitExamView(LoginRequiredMixin, View):
             if final_qid:
                 try:
                     max_secs = participant.exam.duration * 60
-                    final_delta = max(0, min(int(data.get("time_spent_delta", 0) or 0), max_secs))
+                    final_delta = max(
+                        0,
+                        min(int(data.get("time_spent_delta", 0) or 0),
+                            max_secs))
                     if final_delta > 0:
                         for ans in answer_qs:
                             if ans.question_id == int(final_qid):
-                                ans.time_spent_seconds = min(max_secs, (ans.time_spent_seconds or 0) + final_delta)
+                                ans.time_spent_seconds = min(
+                                    max_secs, (ans.time_spent_seconds or 0) +
+                                    final_delta)
                                 ans.save(update_fields=["time_spent_seconds"])
                                 break
                 except (ValueError, TypeError):
@@ -332,7 +346,8 @@ class RecordWarningView(LoginRequiredMixin, View):
                     "auto_submitted": False,
                 })
 
-            max_warnings = max(1, participant.exam.max_warnings or MAX_PROCTORING_WARNINGS)
+            max_warnings = max(
+                1, participant.exam.max_warnings or MAX_PROCTORING_WARNINGS)
             if immediate or participant.warning_count >= max_warnings:
                 participant.is_submitted = True
                 participant.submitted_at = now
@@ -398,7 +413,8 @@ class GetQuestionView(LoginRequiredMixin, View):
             elif question.question_type == Question.QuestionType.TRUE_FALSE:
                 options = sorted(
                     question.options.all(),
-                    key=lambda o: (0 if o.text.strip().lower() == "true" else 1, o.pk),
+                    key=lambda o:
+                    (0 if o.text.strip().lower() == "true" else 1, o.pk),
                 )
             else:
                 rng = random.Random(

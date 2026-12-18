@@ -110,6 +110,26 @@ class GroupAdmin(BaseGroupAdmin, ModelAdmin):
         return User.objects.filter(groups=obj).count()
 
 
+class AuthMethodFilter(admin.SimpleListFilter):
+    """Filter users by authentication method (Google OAuth vs password)."""
+
+    title = _("Sign-In Method")
+    parameter_name = "auth_method"
+
+    def lookups(self, request, model_admin):
+        return (
+            ("google", _("Google OAuth")),
+            ("password", _("Password")),
+        )
+
+    def queryset(self, request, queryset):
+        if self.value() == "google":
+            return queryset.filter(password__startswith="!")
+        if self.value() == "password":
+            return queryset.exclude(password__startswith="!")
+        return queryset
+
+
 @admin.register(User)
 class UserAdmin(BaseUserAdmin, ModelAdmin):
     form = UserChangeForm
@@ -120,13 +140,14 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         'username',
         'email',
         'role_badge',
+        'auth_method_badge',
         'exam_stats_display',
         'dashboard_link',
         'is_staff',
         'is_active',
         'date_joined',
     )
-    list_filter = ('role', 'is_staff', 'is_superuser', 'is_active', 'groups')
+    list_filter = ('role', AuthMethodFilter, 'is_staff', 'is_superuser', 'is_active', 'groups')
     list_filter_submit = True
     search_fields = ('username', 'email', 'first_name', 'last_name')
     ordering = ('-date_joined', )
@@ -172,6 +193,16 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         )
 
     @display(
+        description=_("Sign-In"),
+        label={
+            "Google OAuth": "info",
+            "Password": "success",
+        },
+    )
+    def auth_method_badge(self, obj: User) -> str:
+        return "Google OAuth" if not obj.has_usable_password() else "Password"
+
+    @display(
         description=_("Role"),
         ordering="role",
         label={
@@ -211,6 +242,16 @@ class ContactMessageAdmin(ModelAdmin):
     list_select_related = ("user",)
     readonly_fields = ("user", "name", "email", "category", "message", "created_at")
     actions = ["mark_in_progress", "mark_resolved"]
+
+    @display(
+        description=_("Sign-In"),
+        label={
+            "Google OAuth": "info",
+            "Password": "success",
+        },
+    )
+    def auth_method_badge(self, obj: User) -> str:
+        return "Google OAuth" if not obj.has_usable_password() else "Password"
 
     @display(
         description=_("Status"),

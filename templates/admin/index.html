@@ -368,6 +368,60 @@
         </div>
     </div>
 
+    {% if is_portal_admin %}
+    <!-- GOOGLE OAUTH REGISTERED USERS -->
+    <div
+        class="bg-white dark:bg-base-900 border border-base-200 dark:border-base-800 rounded-default shadow-xs overflow-hidden">
+        <div class="border-b border-base-200 dark:border-base-800 px-5 py-4 flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-base-900 dark:text-base-100 flex items-center gap-2">
+                <span class="material-symbols-outlined text-lg text-primary-600">passkey</span>
+                Google OAuth Users ({{ google_oauth_count }})
+            </h2>
+            <a href="{% url 'admin:home_user_changelist' %}?auth_method=google"
+                class="text-xs font-medium text-primary-600 hover:underline">
+                View all
+            </a>
+        </div>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-sm">
+                <thead class="bg-base-50 dark:bg-base-800 text-xs uppercase text-base-500 dark:text-base-400">
+                    <tr>
+                        <th class="px-5 py-3 font-medium">Username</th>
+                        <th class="px-4 py-3 font-medium">Email</th>
+                        <th class="px-4 py-3 font-medium">Joined</th>
+                        <th class="px-5 py-3 font-medium text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-base-200 dark:divide-base-800">
+                    {% for oauth_user in google_oauth_users %}
+                    <tr class="hover:bg-base-50 dark:hover:bg-base-800">
+                        <td class="px-5 py-3 font-medium text-base-900 dark:text-base-100">
+                            <a href="{% url 'admin:home_user_change' oauth_user.pk %}" class="hover:text-primary-600">
+                                {{ oauth_user.username }}
+                            </a>
+                        </td>
+                        <td class="px-4 py-3 text-base-600 dark:text-base-300">{{ oauth_user.email }}</td>
+                        <td class="px-4 py-3 text-xs text-base-500 dark:text-base-400">{{ oauth_user.date_joined|date:"M d, Y H:i" }}</td>
+                        <td class="px-5 py-3 text-right text-xs">
+                            <a href="{% url 'home:student-dashboard' %}?student_id={{ oauth_user.pk }}"
+                                class="font-medium text-primary-600 hover:underline">
+                                Dashboard
+                            </a>
+                        </td>
+                    </tr>
+                    {% empty %}
+                    <tr>
+                        <td colspan="4" class="px-5 py-6 text-center text-base-500 dark:text-base-400">
+                            No users registered via Google OAuth yet.
+                        </td>
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+    {% endif %}
+
     <!-- WORKSPACE & MANAGEMENT SHORTCUTS -->
     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <a href="{% url 'admin:exam_category_changelist' %}"

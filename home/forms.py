@@ -2,6 +2,8 @@ from django import forms
 from django.contrib.auth import get_user_model
 from django.contrib.auth.password_validation import validate_password
 
+from .email_policy import validate_trusted_email_domain
+
 from home.models import ContactMessage
 
 User = get_user_model()
@@ -76,6 +78,7 @@ class RegisterForm(forms.ModelForm):
 
     def clean_email(self):
         email = self.cleaned_data.get('email', '').strip()
+        validate_trusted_email_domain(email)
         if User.objects.filter(email__iexact=email).exists():
             raise forms.ValidationError("Email is already registered!")
         return email

@@ -38,11 +38,15 @@ class StartExamView(LoginRequiredMixin, View):
         client_ip = get_client_ip(request)
         rate_key = f"exam_pin:{client_ip}:{exam.uuid}"
         if is_rate_limited(rate_key, limit=5, timeout=300):
-            messages.error(request, "Too many incorrect access code attempts. Please try again later.")
+            messages.error(
+                request,
+                "Too many incorrect access code attempts. Please try again later."
+            )
             return render(request, "exam/access_code.html", {"exam": exam})
 
         entered = request.POST.get("access_code", "").strip()
-        if exam.access_code and secrets.compare_digest(entered, exam.access_code):
+        if exam.access_code and secrets.compare_digest(entered,
+                                                       exam.access_code):
             request.session[f"exam_unlocked_{exam.uuid}"] = exam.access_code
             return redirect("exam:start_exam", exam_uuid=exam.uuid)
 
@@ -152,8 +156,8 @@ class StartExamView(LoginRequiredMixin, View):
         saved_text_answers = {
             qid: txt
             for qid, txt in ParticipantAnswer.objects.filter(
-                participant=participant).exclude(text_answer="").values_list(
-                    "question_id", "text_answer")
+                participant=participant).exclude(
+                    text_answer="").values_list("question_id", "text_answer")
         }
 
         question_ids = [{
@@ -169,7 +173,8 @@ class StartExamView(LoginRequiredMixin, View):
             elif first_q.question_type == Question.QuestionType.TRUE_FALSE:
                 options = sorted(
                     first_q.options.all(),
-                    key=lambda o: (0 if o.text.strip().lower() == "true" else 1, o.pk),
+                    key=lambda o:
+                    (0 if o.text.strip().lower() == "true" else 1, o.pk),
                 )
             else:
                 q_rng = random.Random(

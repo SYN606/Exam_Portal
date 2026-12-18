@@ -54,17 +54,19 @@ def _log_admin_action(
             ip_address=get_client_ip(request),
         )
     except Exception:
-        logger.exception("Failed to write AdminAuditLog entry for action=%s", action)
+        logger.exception("Failed to write AdminAuditLog entry for action=%s",
+                         action)
 
 
 @admin.register(Category)
 class CategoryAdmin(ModelAdmin):
     list_display = ("name", "slug", "exam_count")
-    search_fields = ("name",)
-    prepopulated_fields = {"slug": ("name",)}
+    search_fields = ("name", )
+    prepopulated_fields = {"slug": ("name", )}
 
     def get_queryset(self, request: HttpRequest) -> QuerySet[Category]:
-        return super().get_queryset(request).annotate(e_count=Count("exams", distinct=True))
+        return super().get_queryset(request).annotate(
+            e_count=Count("exams", distinct=True))
 
     @admin.display(description="Exams", ordering="e_count")
     def exam_count(self, obj: Category) -> int:
@@ -73,20 +75,26 @@ class CategoryAdmin(ModelAdmin):
 
 @admin.register(AdminAuditLog)
 class AdminAuditLogAdmin(ModelAdmin):
-    list_display = ("action", "actor", "target_model", "target_id", "ip_address", "created_at")
+    list_display = ("action", "actor", "target_model", "target_id",
+                    "ip_address", "created_at")
     list_filter = ("action", "created_at")
     list_filter_submit = True
     search_fields = ("action", "actor__username", "details", "target_id")
-    list_select_related = ("actor",)
-    readonly_fields = ("actor", "action", "target_model", "target_id", "details", "ip_address", "created_at")
+    list_select_related = ("actor", )
+    readonly_fields = ("actor", "action", "target_model", "target_id",
+                       "details", "ip_address", "created_at")
 
     def has_add_permission(self, request: HttpRequest) -> bool:
         return False
 
-    def has_change_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+    def has_change_permission(self,
+                              request: HttpRequest,
+                              obj: Any = None) -> bool:
         return False
 
-    def has_delete_permission(self, request: HttpRequest, obj: Any = None) -> bool:
+    def has_delete_permission(self,
+                              request: HttpRequest,
+                              obj: Any = None) -> bool:
         return bool(request.user.is_superuser)
 
 
@@ -149,7 +157,8 @@ class ExamAdmin(ModelAdmin):
             {
                 "fields": (
                     "duration",
-                    ("marks_per_question", "negative_marks", "pass_percentage"),
+                    ("marks_per_question", "negative_marks",
+                     "pass_percentage"),
                     ("questions_to_serve", "max_attempts"),
                     ("access_code", "show_leaderboard"),
                     ("start_time", "end_time"),
@@ -159,7 +168,7 @@ class ExamAdmin(ModelAdmin):
         (
             "Proctoring Controls",
             {
-                "fields": (("proctoring_enabled", "max_warnings"),),
+                "fields": (("proctoring_enabled", "max_warnings"), ),
             },
         ),
         (
@@ -227,7 +236,8 @@ class ExamAdmin(ModelAdmin):
         ]
         return custom_urls + urls
 
-    def exam_analytics_view(self, request: HttpRequest, exam_id: int) -> HttpResponse:
+    def exam_analytics_view(self, request: HttpRequest,
+                            exam_id: int) -> HttpResponse:
         exam = get_object_or_404(self.get_queryset(request), pk=exam_id)
         submitted_count = exam.participants.filter(is_submitted=True).count()
         stats_by_q = {
@@ -235,28 +245,25 @@ class ExamAdmin(ModelAdmin):
             for row in ParticipantAnswer.objects.filter(
                 participant__exam=exam,
                 participant__is_submitted=True,
-            )
-            .values("question_id")
-            .annotate(
+            ).values("question_id").annotate(
                 total_seen=Count("id"),
                 correct_count=Count(
                     "id",
                     filter=Q(selected_option__is_correct=True)
                     | Q(
-                        question__question_type=Question.QuestionType.DESCRIPTIVE,
+                        question__question_type=Question.QuestionType.
+                        DESCRIPTIVE,
                         marks_awarded__gt=0,
                     ),
                 ),
                 skip_count=Count(
                     "id",
-                    filter=(
-                        Q(question__question_type=Question.QuestionType.DESCRIPTIVE)
-                        & Q(text_answer="")
-                    )
-                    | (
-                        ~Q(question__question_type=Question.QuestionType.DESCRIPTIVE)
-                        & Q(selected_option__isnull=True)
-                    ),
+                    filter=(Q(question__question_type=Question.QuestionType.
+                              DESCRIPTIVE)
+                            & Q(text_answer=""))
+                    | (~Q(question__question_type=Question.QuestionType.
+                          DESCRIPTIVE)
+                       & Q(selected_option__isnull=True)),
                 ),
                 avg_time=Avg("time_spent_seconds"),
             )
@@ -268,13 +275,22 @@ class ExamAdmin(ModelAdmin):
             correct_count = row.get("correct_count", 0) or 0
             skip_count = row.get("skip_count", 0) or 0
             question_stats.append({
-                "text": q.text,
-                "difficulty": q.get_difficulty_display(),
-                "total_seen": total_seen,
-                "correct_count": correct_count,
-                "correct_rate": round((correct_count / total_seen) * 100, 1) if total_seen else 0.0,
-                "skip_rate": round((skip_count / total_seen) * 100, 1) if total_seen else 0.0,
-                "avg_time": round(row.get("avg_time") or 0.0, 1),
+                "text":
+                q.text,
+                "difficulty":
+                q.get_difficulty_display(),
+                "total_seen":
+                total_seen,
+                "correct_count":
+                correct_count,
+                "correct_rate":
+                round((correct_count / total_seen) *
+                      100, 1) if total_seen else 0.0,
+                "skip_rate":
+                round(
+                    (skip_count / total_seen) * 100, 1) if total_seen else 0.0,
+                "avg_time":
+                round(row.get("avg_time") or 0.0, 1),
             })
 
         context = {
@@ -411,7 +427,8 @@ class ExamAdmin(ModelAdmin):
 # QUESTION ADMIN
 @admin.register(Question)
 class QuestionAdmin(ModelAdmin):
-    list_display = ("short_text", "exam", "question_type", "difficulty", "order", "option_count")
+    list_display = ("short_text", "exam", "question_type", "difficulty",
+                    "order", "option_count")
     list_filter = ("exam", "question_type", "difficulty")
     list_filter_submit = True
     list_select_related = ("exam", )
@@ -419,10 +436,12 @@ class QuestionAdmin(ModelAdmin):
     inlines = [OptionInline]
     change_list_template = "admin/question_changelist.html"
 
-    def save_related(self, request: HttpRequest, form: Any, formsets: Any, change: bool) -> None:
+    def save_related(self, request: HttpRequest, form: Any, formsets: Any,
+                     change: bool) -> None:
         super().save_related(request, form, formsets, change)
         obj: Question = form.instance
-        if obj.question_type == Question.QuestionType.TRUE_FALSE and not obj.options.exists():
+        if obj.question_type == Question.QuestionType.TRUE_FALSE and not obj.options.exists(
+        ):
             Option.objects.bulk_create([
                 Option(question=obj, text="True", is_correct=True),
                 Option(question=obj, text="False", is_correct=False),
@@ -466,39 +485,67 @@ class QuestionAdmin(ModelAdmin):
         return custom_urls + urls
 
     def download_sample_csv(self, request: HttpRequest) -> HttpResponse:
-        sample_type = (request.GET.get("type") or "all").upper().replace("-", "_")
+        sample_type = (request.GET.get("type")
+                       or "all").upper().replace("-", "_")
         response = HttpResponse(content_type="text/csv")
 
         if sample_type == "MCQ":
-            response["Content-Disposition"] = 'attachment; filename="questions_mcq_sample.csv"'
+            response[
+                "Content-Disposition"] = 'attachment; filename="questions_mcq_sample.csv"'
             writer = csv.writer(response)
             writer.writerow([
-                "question_type", "question", "option_a", "option_b", "option_c", "option_d",
-                "correct_option", "explanation", "order",
+                "question_type",
+                "question",
+                "option_a",
+                "option_b",
+                "option_c",
+                "option_d",
+                "correct_option",
+                "explanation",
+                "order",
             ])
             writer.writerow([
-                "MCQ", "What is 2 + 2?", "1", "2", "3", "4", "D",
-                "Adding 2 and 2 equals 4.", "1",
+                "MCQ",
+                "What is 2 + 2?",
+                "1",
+                "2",
+                "3",
+                "4",
+                "D",
+                "Adding 2 and 2 equals 4.",
+                "1",
             ])
             return response
 
         if sample_type in ("TRUE_FALSE", "TF"):
-            response["Content-Disposition"] = 'attachment; filename="questions_true_false_sample.csv"'
+            response[
+                "Content-Disposition"] = 'attachment; filename="questions_true_false_sample.csv"'
             writer = csv.writer(response)
             writer.writerow([
-                "question_type", "question", "correct_option", "explanation", "order",
+                "question_type",
+                "question",
+                "correct_option",
+                "explanation",
+                "order",
             ])
             writer.writerow([
-                "TRUE_FALSE", "Python lists are mutable.", "True",
-                "Lists in Python can be modified in place.", "1",
+                "TRUE_FALSE",
+                "Python lists are mutable.",
+                "True",
+                "Lists in Python can be modified in place.",
+                "1",
             ])
             return response
 
         if sample_type == "DESCRIPTIVE":
-            response["Content-Disposition"] = 'attachment; filename="questions_descriptive_sample.csv"'
+            response[
+                "Content-Disposition"] = 'attachment; filename="questions_descriptive_sample.csv"'
             writer = csv.writer(response)
             writer.writerow([
-                "question_type", "question", "explanation", "order",
+                "question_type",
+                "question",
+                "explanation",
+                "order",
             ])
             writer.writerow([
                 "DESCRIPTIVE",
@@ -508,7 +555,8 @@ class QuestionAdmin(ModelAdmin):
             ])
             return response
 
-        response["Content-Disposition"] = 'attachment; filename="questions_sample.csv"'
+        response[
+            "Content-Disposition"] = 'attachment; filename="questions_sample.csv"'
         writer = csv.writer(response)
         writer.writerow([
             "question_type",
@@ -561,11 +609,12 @@ class QuestionAdmin(ModelAdmin):
         if request.method == "POST":
             csv_file = request.FILES.get("csv_file")
             exam_id = request.POST.get("exam_id")
-            default_q_type = (request.POST.get("default_question_type") or Question.QuestionType.MCQ).upper()
+            default_q_type = (request.POST.get("default_question_type")
+                              or Question.QuestionType.MCQ).upper()
             if default_q_type not in (
-                Question.QuestionType.MCQ,
-                Question.QuestionType.TRUE_FALSE,
-                Question.QuestionType.DESCRIPTIVE,
+                    Question.QuestionType.MCQ,
+                    Question.QuestionType.TRUE_FALSE,
+                    Question.QuestionType.DESCRIPTIVE,
             ):
                 default_q_type = Question.QuestionType.MCQ
 
@@ -611,7 +660,9 @@ class QuestionAdmin(ModelAdmin):
                 elif default_q_type == Question.QuestionType.TRUE_FALSE:
                     required_fields = {"question", "correct_option"}
                 else:
-                    required_fields = {"question", "option_a", "option_b", "correct_option"}
+                    required_fields = {
+                        "question", "option_a", "option_b", "correct_option"
+                    }
                 if not required_fields.issubset(normalized_fieldnames):
                     messages.error(
                         request,
@@ -632,15 +683,17 @@ class QuestionAdmin(ModelAdmin):
                         }
 
                         question_text = row.get("question", "")
-                        raw_type = (row.get("question_type", "") or default_q_type).upper().replace("-", "_").replace(" ", "_")
+                        raw_type = (row.get("question_type", "")
+                                    or default_q_type).upper().replace(
+                                        "-", "_").replace(" ", "_")
                         if raw_type in ("TF", "TRUEFALSE", "TRUE/FALSE"):
                             raw_type = Question.QuestionType.TRUE_FALSE
                         elif raw_type in ("DESC", "TEXT", "WRITTEN"):
                             raw_type = Question.QuestionType.DESCRIPTIVE
                         if raw_type not in (
-                            Question.QuestionType.MCQ,
-                            Question.QuestionType.TRUE_FALSE,
-                            Question.QuestionType.DESCRIPTIVE,
+                                Question.QuestionType.MCQ,
+                                Question.QuestionType.TRUE_FALSE,
+                                Question.QuestionType.DESCRIPTIVE,
                         ):
                             errors.append(
                                 f"Row {row_num}: Invalid 'question_type' ({raw_type}). Use MCQ, TRUE_FALSE, or DESCRIPTIVE."
@@ -671,7 +724,8 @@ class QuestionAdmin(ModelAdmin):
                                 ("D", row.get("option_d", "")),
                             ]
 
-                            valid_options = [(key, txt) for key, txt in options_map
+                            valid_options = [(key, txt)
+                                             for key, txt in options_map
                                              if txt]
                             if len(valid_options) < 2:
                                 errors.append(
@@ -850,7 +904,8 @@ class ParticipantAdmin(ModelAdmin):
         ]
         return custom_urls + urls
 
-    def inspect_participant_view(self, request: HttpRequest, participant_id: int) -> HttpResponse:
+    def inspect_participant_view(self, request: HttpRequest,
+                                 participant_id: int) -> HttpResponse:
         participant = get_object_or_404(
             self.get_queryset(request).select_related("user", "exam"),
             pk=participant_id,
@@ -876,21 +931,23 @@ class ParticipantAdmin(ModelAdmin):
                     if not math.isfinite(parsed_marks):
                         raise ValueError("Non-finite marks")
                     max_m = float(participant.exam.marks_per_question)
-                    ans_obj.marks_awarded = max(0.0, min(max_m, round(parsed_marks, 2)))
+                    ans_obj.marks_awarded = max(
+                        0.0, min(max_m, round(parsed_marks, 2)))
                 except ValueError:
                     messages.error(request, "Invalid marks value.")
                     return redirect(request.path)
             ans_obj.grader_feedback = feedback
             ans_obj.save(update_fields=["marks_awarded", "grader_feedback"])
             participant.calculate_score()
-            messages.success(request, "Descriptive answer grade saved and score updated.")
+            messages.success(
+                request, "Descriptive answer grade saved and score updated.")
             return redirect(request.path)
 
         answers = list(
-            participant.answers.select_related("question", "selected_option")
-            .prefetch_related("question__options")
-            .order_by("question__order", "question_id")
-        )
+            participant.answers.select_related(
+                "question", "selected_option").prefetch_related(
+                    "question__options").order_by("question__order",
+                                                  "question_id"))
         answer_rows = []
         for idx, ans in enumerate(answers, start=1):
             q_type = ans.question.question_type
@@ -909,21 +966,34 @@ class ParticipantAdmin(ModelAdmin):
                     selected_text = ans.text_answer
                     status_key = "wrong"
                 answer_rows.append({
-                    "id": ans.pk,
-                    "index": idx,
-                    "question_type": q_type,
-                    "is_descriptive": True,
-                    "question_text": ans.question.text,
-                    "selected_text": selected_text,
-                    "correct_text": ans.question.explanation or "Manual grading",
-                    "status_key": status_key,
-                    "marks_awarded": ans.marks_awarded,
-                    "grader_feedback": ans.grader_feedback,
-                    "max_marks": participant.exam.marks_per_question,
+                    "id":
+                    ans.pk,
+                    "index":
+                    idx,
+                    "question_type":
+                    q_type,
+                    "is_descriptive":
+                    True,
+                    "question_text":
+                    ans.question.text,
+                    "selected_text":
+                    selected_text,
+                    "correct_text":
+                    ans.question.explanation or "Manual grading",
+                    "status_key":
+                    status_key,
+                    "marks_awarded":
+                    ans.marks_awarded,
+                    "grader_feedback":
+                    ans.grader_feedback,
+                    "max_marks":
+                    participant.exam.marks_per_question,
                 })
                 continue
 
-            correct_opt = next((o.text for o in ans.question.options.all() if o.is_correct), "—")
+            correct_opt = next(
+                (o.text for o in ans.question.options.all() if o.is_correct),
+                "—")
             if ans.selected_option is None:
                 selected_text = "— (Skipped)"
                 status_key = "skipped"
@@ -934,27 +1004,38 @@ class ParticipantAdmin(ModelAdmin):
                 selected_text = ans.selected_option.text
                 status_key = "wrong"
             answer_rows.append({
-                "id": ans.pk,
-                "index": idx,
-                "question_type": q_type,
-                "is_descriptive": False,
-                "question_text": ans.question.text,
-                "selected_text": selected_text,
-                "correct_text": correct_opt,
-                "status_key": status_key,
-                "marks_awarded": None,
-                "grader_feedback": "",
-                "max_marks": participant.exam.marks_per_question,
+                "id":
+                ans.pk,
+                "index":
+                idx,
+                "question_type":
+                q_type,
+                "is_descriptive":
+                False,
+                "question_text":
+                ans.question.text,
+                "selected_text":
+                selected_text,
+                "correct_text":
+                correct_opt,
+                "status_key":
+                status_key,
+                "marks_awarded":
+                None,
+                "grader_feedback":
+                "",
+                "max_marks":
+                participant.exam.marks_per_question,
             })
 
         raw_log = participant.proctoring_log or []
-        proctoring_entries = [
-            {
-                "timestamp": entry.get("timestamp", "—") if isinstance(entry, dict) else "—",
-                "reason": entry.get("reason", str(entry)) if isinstance(entry, dict) else str(entry),
-            }
-            for entry in raw_log
-        ]
+        proctoring_entries = [{
+            "timestamp":
+            entry.get("timestamp", "—") if isinstance(entry, dict) else "—",
+            "reason":
+            entry.get("reason", str(entry))
+            if isinstance(entry, dict) else str(entry),
+        } for entry in raw_log]
 
         context = {
             **self.admin_site.each_context(request),

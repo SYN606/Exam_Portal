@@ -101,3 +101,15 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # Customizable admin route (override via ADMIN_URL in .env to obscure /admin/)
 ADMIN_URL = (os.getenv("ADMIN_URL", "admin/").strip("/") or "admin") + "/"
+
+# Comma-separated allowlist of trusted email domains/suffixes (falls back to home.email_policy defaults)
+TRUSTED_EMAIL_DOMAINS = [
+    d.strip().lower()
+    for d in os.getenv("TRUSTED_EMAIL_DOMAINS", "").split(",")
+    if d.strip()
+]
+EMAIL_CHECK_DELIVERABILITY = os.getenv("EMAIL_CHECK_DELIVERABILITY", "false").lower() in ("1", "true", "yes")
+
+# Google OAuth 2.0 (set in .env to enable "Continue with Google" sign-in)
+GOOGLE_OAUTH_CLIENT_ID = os.getenv("GOOGLE_OAUTH_CLIENT_ID", "").strip()
+GOOGLE_OAUTH_CLIENT_SECRET = os.getenv("GOOGLE_OAUTH_CLIENT_SECRET", "").strip()

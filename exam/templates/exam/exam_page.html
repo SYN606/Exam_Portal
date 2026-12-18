@@ -19,26 +19,17 @@
 {% endblock %}
 
 {% block content %}
-<div id="exam-app-root"
-    class="min-h-screen bg-gray-100 px-3 sm:px-4 py-4 sm:py-6 pb-24 lg:pb-6 select-none"
-    data-participant-id="{{ participant_id }}"
-    data-csrf-token="{{ csrf_token }}"
-    data-remaining-seconds="{{ remaining_seconds }}"
-    data-initial-warning-count="{{ initial_warning_count|default:0 }}"
+<div id="exam-app-root" class="min-h-screen bg-gray-100 px-3 sm:px-4 py-4 sm:py-6 pb-24 lg:pb-6 select-none"
+    data-participant-id="{{ participant_id }}" data-csrf-token="{{ csrf_token }}"
+    data-remaining-seconds="{{ remaining_seconds }}" data-initial-warning-count="{{ initial_warning_count|default:0 }}"
     data-proctoring-enabled="{% if proctoring_enabled %}true{% else %}false{% endif %}"
-    data-max-warnings="{{ max_warnings|default:3 }}"
-    data-initial-question="{{ initial_question_json }}"
-    data-saved-answers="{{ saved_answers }}"
-    data-saved-text-answers="{{ saved_text_answers|default:'{}' }}"
-    data-question-ids="{{ question_ids_json }}"
-    data-url-get-question="{% url 'exam:get_question' %}"
-    data-url-save-answer="{% url 'exam:save_answer' %}"
-    data-url-leave="{% url 'exam:leave_exam' %}"
-    data-url-submit="{% url 'exam:submit_exam' %}"
-    data-url-warning="{% url 'exam:record_warning' %}"
-    data-url-result="{% url 'exam:result_page' participant_uuid=participant_id %}"
-    hx-boost="false"
-    x-data="examApp()" x-init="init()" @keydown.window="handleKeydown($event)">
+    data-max-warnings="{{ max_warnings|default:3 }}" data-initial-question="{{ initial_question_json }}"
+    data-saved-answers="{{ saved_answers }}" data-saved-text-answers="{{ saved_text_answers|default:'{}' }}"
+    data-question-ids="{{ question_ids_json }}" data-url-get-question="{% url 'exam:get_question' %}"
+    data-url-save-answer="{% url 'exam:save_answer' %}" data-url-leave="{% url 'exam:leave_exam' %}"
+    data-url-submit="{% url 'exam:submit_exam' %}" data-url-warning="{% url 'exam:record_warning' %}"
+    data-url-result="{% url 'exam:result_page' participant_uuid=participant_id %}" hx-boost="false" x-data="examApp()"
+    x-init="init()" @keydown.window="handleKeydown($event)">
 
     <!-- FULLSCREEN GATE OVERLAY -->
     <div x-show="!fullscreenActive && !isSubmitting && !showWarningModal" x-cloak
@@ -343,10 +334,8 @@
                     <label class="block text-xs font-semibold uppercase tracking-wider text-gray-500">
                         Your Written Answer
                     </label>
-                    <textarea rows="7"
-                        :value="userTextAnswers[currentQuestion.id] || ''"
-                        @input="updateTextAnswer($event.target.value)"
-                        placeholder="Type your detailed answer here..."
+                    <textarea rows="7" :value="userTextAnswers[currentQuestion.id] || ''"
+                        @input="updateTextAnswer($event.target.value)" placeholder="Type your detailed answer here..."
                         class="w-full p-4 rounded-2xl border border-gray-200 bg-gray-50 text-gray-800 text-sm sm:text-base focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-600 transition resize-y select-text"></textarea>
                     <div class="flex items-center justify-between text-xs text-gray-400">
                         <span>Answers are automatically saved as you type.</span>
@@ -379,10 +368,12 @@
                                 for Review</span>
                         </button>
 
-                        <button @click="currentIndex + 1 === questions.length ? (showSubmitModal = true) : saveAndNext()"
+                        <button
+                            @click="currentIndex + 1 === questions.length ? (showSubmitModal = true) : saveAndNext()"
                             :class="currentIndex + 1 === questions.length ? 'bg-indigo-600 hover:bg-indigo-700' : 'bg-emerald-600 hover:bg-emerald-700'"
                             class="px-6 py-2.5 text-white font-semibold text-sm rounded-xl transition shadow-sm flex items-center gap-2">
-                            <span x-text="currentIndex + 1 === questions.length ? 'Review & Submit' : 'Save & Next'">Save
+                            <span
+                                x-text="currentIndex + 1 === questions.length ? 'Review & Submit' : 'Save & Next'">Save
                                 &amp; Next</span>
                             <i class="fas text-xs"
                                 :class="currentIndex + 1 === questions.length ? 'fa-paper-plane' : 'fa-arrow-right'"></i>
@@ -393,9 +384,19 @@
                 <!-- Keyboard Shortcuts Hint (Desktop) -->
                 <div class="hidden lg:flex flex-wrap items-center justify-between gap-2 pt-3 text-[11px] text-gray-400">
                     <div class="flex flex-wrap items-center gap-3">
-                        <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">1-4</kbd> / <kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">A-D</kbd> Select</span>
-                        <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">←</kbd> <kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">→</kbd> Navigate</span>
-                        <span><kbd class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">M</kbd> Mark</span>
+                        <span><kbd
+                                class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">1-4</kbd>
+                            / <kbd
+                                class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">A-D</kbd>
+                            Select</span>
+                        <span><kbd
+                                class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">←</kbd>
+                            <kbd
+                                class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">→</kbd>
+                            Navigate</span>
+                        <span><kbd
+                                class="px-1.5 py-0.5 bg-gray-100 border border-gray-200 rounded text-gray-600 font-mono">M</kbd>
+                            Mark</span>
                     </div>
                     <span>Auto-saved</span>
                 </div>
@@ -448,7 +449,8 @@
                     <span>Answered</span>
                 </div>
                 <div class="flex items-center gap-2">
-                    <span class="w-3.5 h-3.5 rounded bg-white border border-gray-300 dark:border-gray-600 shrink-0"></span>
+                    <span
+                        class="w-3.5 h-3.5 rounded bg-white border border-gray-300 dark:border-gray-600 shrink-0"></span>
                     <span>Unattempted</span>
                 </div>
                 <div class="flex items-center gap-2">
@@ -473,8 +475,8 @@
             <div class="flex items-center justify-between border-b border-gray-100 pb-3">
                 <div>
                     <h3 class="font-bold text-gray-900 text-base">Question Palette</h3>
-                    <p class="text-xs text-gray-500"
-                        x-text="answeredCount + ' / ' + questions.length + ' Answered'"></p>
+                    <p class="text-xs text-gray-500" x-text="answeredCount + ' / ' + questions.length + ' Answered'">
+                    </p>
                 </div>
                 <button @click="showMobilePalette = false"
                     class="h-9 w-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center">

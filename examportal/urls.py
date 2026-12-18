@@ -37,14 +37,11 @@ def sitemap_xml_view(request: HttpRequest) -> HttpResponse:
     ]
     url_tags = "\n".join(
         f"  <url><loc>{base}{u}</loc><changefreq>weekly</changefreq></url>"
-        for u in public_urls
-    )
-    xml = (
-        '<?xml version="1.0" encoding="UTF-8"?>\n'
-        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
-        f"{url_tags}\n"
-        "</urlset>\n"
-    )
+        for u in public_urls)
+    xml = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+           '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+           f"{url_tags}\n"
+           "</urlset>\n")
     return HttpResponse(xml, content_type="application/xml")
 
 
