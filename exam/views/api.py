@@ -65,7 +65,9 @@ class SaveAnswerView(LoginRequiredMixin, View):
 
             if question.question_type == Question.QuestionType.DESCRIPTIVE:
                 raw_text = data.get("text_answer")
-                text_val = str(raw_text)[:20000] if raw_text is not None else ""
+                if raw_text is not None and not isinstance(raw_text, str):
+                    return JsonResponse({"error": "Invalid text answer"}, status=400)
+                text_val = raw_text[:20000] if raw_text is not None else ""
                 answer_obj, _ = ParticipantAnswer.objects.get_or_create(
                     participant=participant, question=question)
                 answer_obj.selected_option = None
@@ -185,7 +187,8 @@ class SubmitExamView(LoginRequiredMixin, View):
                 if ans.question.question_type == Question.QuestionType.DESCRIPTIVE:
                     qid_str = str(ans.question_id)
                     if qid_str in text_answers:
-                        new_text = str(text_answers.get(qid_str) or "")[:20000]
+                        raw_new = text_answers.get(qid_str)
+                        new_text = raw_new[:20000] if isinstance(raw_new, str) else ""
                         if ans.text_answer != new_text:
                             ans.text_answer = new_text
                             text_to_update.append(ans)

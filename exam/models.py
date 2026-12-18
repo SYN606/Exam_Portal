@@ -239,10 +239,11 @@ class Participant(models.Model):
 
     @property
     def pending_descriptive_count(self) -> int:
-        return self.answers.filter(
+        texts = self.answers.filter(
             question__question_type=Question.QuestionType.DESCRIPTIVE,
             marks_awarded__isnull=True,
-        ).exclude(text_answer="").count()
+        ).values_list("text_answer", flat=True)
+        return sum(1 for t in texts if (t or "").strip())
 
     def calculate_score(self, prefetched_answers=None, total_questions=None):
         """Calculates score, correct, wrong, and unattempted metrics upon submission."""

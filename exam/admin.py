@@ -1,10 +1,11 @@
 import csv
 import io
+import math
 import logging
 from typing import Any
 
 from django.contrib import admin, messages
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.db.models import Avg, Count, Max, Q, QuerySet
 from django.forms.models import BaseInlineFormSet
@@ -238,8 +239,25 @@ class ExamAdmin(ModelAdmin):
             .values("question_id")
             .annotate(
                 total_seen=Count("id"),
-                correct_count=Count("id", filter=Q(selected_option__is_correct=True)),
-                skip_count=Count("id", filter=Q(selected_option__isnull=True)),
+                correct_count=Count(
+                    "id",
+                    filter=Q(selected_option__is_correct=True)
+                    | Q(
+                        question__question_type=Question.QuestionType.DESCRIPTIVE,
+                        marks_awarded__gt=0,
+                    ),
+                ),
+                skip_count=Count(
+                    "id",
+                    filter=(
+                        Q(question__question_type=Question.QuestionType.DESCRIPTIVE)
+                        & Q(text_answer="")
+                    )
+                    | (
+                        ~Q(question__question_type=Question.QuestionType.DESCRIPTIVE)
+                        & Q(selected_option__isnull=True)
+                    ),
+                ),
                 avg_time=Avg("time_spent_seconds"),
             )
         }
@@ -839,6 +857,8 @@ class ParticipantAdmin(ModelAdmin):
         )
 
         if request.method == "POST":
+            if not self.has_change_permission(request, participant):
+                raise PermissionDenied
             ans_id = request.POST.get("answer_id")
             raw_marks = request.POST.get("marks_awarded", "").strip()
             feedback = request.POST.get("grader_feedback", "").strip()
@@ -852,8 +872,11 @@ class ParticipantAdmin(ModelAdmin):
                 ans_obj.marks_awarded = None
             else:
                 try:
+                    parsed_marks = float(raw_marks)
+                    if not math.isfinite(parsed_marks):
+                        raise ValueError("Non-finite marks")
                     max_m = float(participant.exam.marks_per_question)
-                    ans_obj.marks_awarded = max(0.0, min(max_m, round(float(raw_marks), 2)))
+                    ans_obj.marks_awarded = max(0.0, min(max_m, round(parsed_marks, 2)))
                 except ValueError:
                     messages.error(request, "Invalid marks value.")
                     return redirect(request.path)
