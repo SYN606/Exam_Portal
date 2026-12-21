@@ -200,6 +200,16 @@ UNFOLD = {
                         lambda request: request.user.has_perm(
                             "exam.view_adminauditlog"),
                     },
+                    {
+                        "title":
+                        _("System Logs"),
+                        "icon":
+                        "terminal",
+                        "link":
+                        reverse_lazy("admin:exam_system_logs"),
+                        "permission":
+                        lambda request: request.user.is_superuser,
+                    },
                 ],
             },
         ],

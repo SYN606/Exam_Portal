@@ -1,9 +1,12 @@
+from collections import deque
 import csv
 import io
-import math
 import logging
+import math
+from pathlib import Path
 from typing import Any
 
+from django.conf import settings
 from django.contrib import admin, messages
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
@@ -96,6 +99,109 @@ class AdminAuditLogAdmin(ModelAdmin):
                               request: HttpRequest,
                               obj: Any = None) -> bool:
         return bool(request.user.is_superuser)
+
+    def get_urls(self) -> list[Any]:
+        urls = super().get_urls()
+        custom_urls = [
+            path(
+                "system-logs/",
+                self.admin_site.admin_view(self.system_logs_view),
+                name="exam_system_logs",
+            ),
+        ]
+        return custom_urls + urls
+
+    def system_logs_view(self, request: HttpRequest) -> HttpResponse:
+        if not request.user.is_superuser:
+            raise PermissionDenied
+
+        allowed_files = ("examportal.log", "errors.log", "security.log")
+        selected_file = request.GET.get("file", "examportal.log")
+        if selected_file not in allowed_files:
+            selected_file = "examportal.log"
+
+        log_dir = Path(getattr(settings, "LOG_DIR", Path(settings.BASE_DIR) / "logs"))
+        target_path = (log_dir / selected_file).resolve()
+        if target_path.parent != log_dir.resolve():
+            raise PermissionDenied
+
+        if request.method == "POST" and request.POST.get("action") == "clear":
+            if target_path.exists():
+                target_path.write_text("", encoding="utf-8")
+            AdminAuditLog.record(
+                action="system.log_cleared",
+                actor=request.user,
+                target_model="SystemLog",
+                target_id=selected_file,
+                details=f"Cleared log file '{selected_file}'",
+                ip_address=get_client_ip(request),
+            )
+            messages.success(request, f"Cleared '{selected_file}'.")
+            return redirect(f"{request.path}?file={selected_file}")
+
+        if request.GET.get("download") == "1":
+            content = target_path.read_text(encoding="utf-8", errors="replace") if target_path.exists() else ""
+            resp = HttpResponse(content, content_type="text/plain; charset=utf-8")
+            resp["Content-Disposition"] = f'attachment; filename="{selected_file}"'
+            return resp
+
+        level_filter = (request.GET.get("level") or "ALL").upper()
+        if level_filter not in ("ALL", "INFO", "WARNING", "ERROR", "CRITICAL"):
+            level_filter = "ALL"
+        search_query = (request.GET.get("q") or "").strip()
+        try:
+            line_limit = max(50, min(1000, int(request.GET.get("lines") or 200)))
+        except ValueError:
+            line_limit = 200
+
+        file_meta = []
+        for fname in allowed_files:
+            fpath = log_dir / fname
+            size_kb = round(fpath.stat().st_size / 1024, 1) if fpath.exists() else 0.0
+            file_meta.append({
+                "name": fname,
+                "size_kb": size_kb,
+                "active": fname == selected_file,
+            })
+
+        entries = []
+        if target_path.exists():
+            with target_path.open("r", encoding="utf-8", errors="replace") as fh:
+                tail_lines = list(deque(fh, maxlen=2000))
+            for raw_line in reversed(tail_lines):
+                line = raw_line.rstrip("\r\n")
+                if not line:
+                    continue
+                upper_line = line.upper()
+                if " ERROR " in upper_line or " CRITICAL " in upper_line:
+                    lvl = "ERROR"
+                elif " WARNING " in upper_line:
+                    lvl = "WARNING"
+                elif " INFO " in upper_line:
+                    lvl = "INFO"
+                else:
+                    lvl = "OTHER"
+
+                if level_filter != "ALL" and lvl != level_filter:
+                    continue
+                if search_query and search_query.lower() not in line.lower():
+                    continue
+                entries.append({"line": line, "level": lvl})
+                if len(entries) >= line_limit:
+                    break
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": "System Logs",
+            "file_meta": file_meta,
+            "selected_file": selected_file,
+            "level_filter": level_filter,
+            "search_query": search_query,
+            "line_limit": line_limit,
+            "entries": entries,
+        }
+        return render(request, "admin/system_logs.html", context)
 
 
 # INLINE OPTION ADMIN & VALIDATION

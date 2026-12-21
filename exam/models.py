@@ -384,6 +384,29 @@ class AdminAuditLog(models.Model):
         actor_name = self.actor.username if self.actor else "System"
         return f"{actor_name}: {self.action} ({self.created_at:%Y-%m-%d %H:%M})"
 
+    @classmethod
+    def record(
+        cls,
+        action: str,
+        actor=None,
+        target_model: str = "",
+        target_id: str = "",
+        details: str = "",
+        ip_address: str = "",
+    ) -> None:
+        """Safely persist an audit trail entry without raising on transient DB errors."""
+        try:
+            cls.objects.create(
+                actor=actor if getattr(actor, "is_authenticated", False) else None,
+                action=action[:100],
+                target_model=target_model[:100],
+                target_id=str(target_id)[:64],
+                details=details,
+                ip_address=ip_address[:64],
+            )
+        except Exception:
+            pass
+
 
 @receiver(post_delete, sender=Question)
 def delete_question_image_file(sender, instance: Question, **kwargs) -> None:

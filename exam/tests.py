@@ -1136,3 +1136,53 @@ class ExamLogicAndScoringTests(TestCase):
         participant.refresh_from_db()
         self.assertTrue(participant.is_submitted)
         self.assertEqual(participant.total_correct, 1)
+
+    def test_system_logs_viewer_and_audit_record(self):
+        import tempfile
+        from pathlib import Path
+        from django.test import override_settings
+        from .models import AdminAuditLog
+
+        AdminAuditLog.record(
+            action="test.custom_event",
+            actor=self.user,
+            target_model="Exam",
+            target_id=str(self.exam.pk),
+            details="Verified audit record helper",
+        )
+        self.assertTrue(AdminAuditLog.objects.filter(action="test.custom_event").exists())
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            log_path = Path(tmpdir) / "examportal.log"
+            log_path.write_text("[2026-12-21 16:00:00] INFO exam: Sample log line\n", encoding="utf-8")
+
+            with override_settings(LOG_DIR=Path(tmpdir)):
+                # Non-superuser staff blocked
+                staff_user = User.objects.create_user(
+                    username="staff_no_logs",
+                    email="staff@gmail.com",
+                    password="ComplexPass123!@#",
+                    is_staff=True,
+                )
+                staff_client = Client()
+                staff_client.login(username="staff_no_logs", password="ComplexPass123!@#")
+                self.assertIn(
+                    staff_client.get(reverse("admin:exam_system_logs")).status_code,
+                    (302, 403),
+                )
+
+                # Superuser can view and download logs
+                User.objects.create_superuser(
+                    username="super_logs",
+                    email="superlogs@gmail.com",
+                    password="ComplexPass123!@#",
+                )
+                super_client = Client()
+                super_client.login(username="super_logs", password="ComplexPass123!@#")
+                resp = super_client.get(reverse("admin:exam_system_logs"))
+                self.assertEqual(resp.status_code, 200)
+                self.assertContains(resp, "Sample log line")
+
+                dl_resp = super_client.get(reverse("admin:exam_system_logs") + "?file=examportal.log&download=1")
+                self.assertEqual(dl_resp.status_code, 200)
+                self.assertIn(b"Sample log line", dl_resp.content)

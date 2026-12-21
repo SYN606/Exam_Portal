@@ -18,6 +18,8 @@ from google.oauth2 import id_token as google_id_token
 
 from home.email_policy import validate_trusted_email_domain
 from home.models import User
+from home.utils import get_client_ip
+from exam.models import AdminAuditLog
 
 logger = logging.getLogger(__name__)
 
@@ -184,6 +186,14 @@ class GoogleCallbackView(View):
             if not user.is_active:
                 messages.error(request, "This account has been disabled.")
                 return redirect("home:login")
+            AdminAuditLog.record(
+                action="user.oauth_login",
+                actor=user,
+                target_model="User",
+                target_id=str(user.pk),
+                details=f"Signed in via Google OAuth ({email})",
+                ip_address=get_client_ip(request),
+            )
         else:
             full_name = str(idinfo.get("name") or "")
             username = _generate_unique_username(email, full_name)
@@ -197,6 +207,14 @@ class GoogleCallbackView(View):
             user.set_unusable_password()
             user.save()
             logger.info("Created student account via Google OAuth: username=%s", user.username)
+            AdminAuditLog.record(
+                action="user.oauth_registered",
+                actor=user,
+                target_model="User",
+                target_id=str(user.pk),
+                details=f"Registered via Google OAuth ({email})",
+                ip_address=get_client_ip(request),
+            )
 
         auth_login(request, user, backend="django.contrib.auth.backends.ModelBackend")
         messages.success(request, f"Welcome back, {user.username}!")

@@ -12,6 +12,7 @@ from django.core.cache import cache
 from django.db import transaction
 from django.db.models import Q
 from home.models import ContactMessage, User
+from exam.models import AdminAuditLog
 from home.email_policy import validate_trusted_email_domain
 from home.forms import LoginForm, RegisterForm, ResetPasswordStep1Form, ResetPasswordStep2Form
 from home.utils import get_client_ip, is_rate_limited, record_rate_limit_hit
@@ -38,7 +39,15 @@ class RegisterView(View):
 
         form = RegisterForm(request.POST)
         if form.is_valid():
-            form.save()
+            new_user = form.save()
+            AdminAuditLog.record(
+                action="user.registered",
+                actor=new_user,
+                target_model="User",
+                target_id=str(new_user.pk),
+                details=f"Registered student account '{new_user.username}'",
+                ip_address=get_client_ip(request),
+            )
             messages.success(
                 request, "Student account created successfully! Please login.")
             return redirect("home:login")
@@ -359,7 +368,9 @@ class DeleteAccountView(LoginRequiredMixin, View):
                 return redirect("home:profile")
 
         username = user.username
+        user_id = user.pk
         email = user.email
+        ip_addr = get_client_ip(request)
         with transaction.atomic():
             if email:
                 ContactMessage.objects.filter(Q(user=user) | Q(email__iexact=email)).delete()
@@ -368,6 +379,13 @@ class DeleteAccountView(LoginRequiredMixin, View):
             auth_logout(request)
             user.delete()
 
+        AdminAuditLog.record(
+            action="user.account_deleted",
+            target_model="User",
+            target_id=str(user_id),
+            details=f"User '{username}' permanently deleted their account and data",
+            ip_address=ip_addr,
+        )
         logger.info("User permanently deleted account: username=%s", username)
         messages.success(request, "Your account and all associated data have been permanently deleted.")
         return redirect("home:homepage")
