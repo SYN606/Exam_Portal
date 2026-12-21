@@ -112,6 +112,13 @@ class Exam(models.Model):
         limit_choices_to={'role__in': ['ADMIN', 'TEACHER']},
         null=True,
         blank=True)
+    shared_with = models.ManyToManyField(
+        User,
+        blank=True,
+        related_name="shared_exams",
+        limit_choices_to={'is_staff': True},
+        help_text="Staff/teachers who can also view and manage this exam, its questions, and its participants.",
+    )
 
     is_active = models.BooleanField(default=True)
     start_time = models.DateTimeField(null=True, blank=True)

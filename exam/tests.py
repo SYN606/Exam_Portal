@@ -1227,3 +1227,48 @@ class ExamLogicAndScoringTests(TestCase):
         )
         own_exam.refresh_from_db()
         self.assertTrue(own_exam.is_active)
+
+    def test_shared_exam_grants_teacher_dashboard_questions_and_participants(self):
+        from django.contrib.auth.models import Group, Permission
+
+        teacher = User.objects.create_user(
+            username="shared_teacher",
+            email="sharedteacher@gmail.com",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+        grp = Group.objects.create(name="Shared Teachers")
+        grp.permissions.set(
+            Permission.objects.filter(
+                codename__in=[
+                    "access_admin_site",
+                    "view_exam",
+                    "change_exam",
+                    "view_question",
+                    "view_participant",
+                ]
+            )
+        )
+        teacher.groups.add(grp)
+
+        unshared_exam = Exam.objects.create(title="Private Admin Exam", duration=10)
+        part = Participant.objects.create(user=self.user, exam=self.exam, is_submitted=True, score=1.0)
+        self.exam.shared_with.add(teacher)
+
+        client = Client()
+        client.login(username="shared_teacher", password="ComplexPass123!@#")
+
+        # Dashboard shows shared exam, not unshared exam
+        dash_resp = client.get(reverse("admin:index"))
+        self.assertEqual(dash_resp.status_code, 200)
+        self.assertContains(dash_resp, self.exam.title)
+        self.assertNotContains(dash_resp, unshared_exam.title)
+
+        # Questions & Participants of shared exam are visible
+        q_list = client.get(reverse("admin:exam_question_changelist"))
+        self.assertContains(q_list, self.q1.text)
+        self.assertEqual(client.get(reverse("admin:exam_participant_inspect", args=[part.pk])).status_code, 200)
+        self.assertEqual(client.get(reverse("admin:exam_exam_analytics", args=[self.exam.pk])).status_code, 200)
+
+        # Unshared exam remains inaccessible (404)
+        self.assertEqual(client.get(reverse("admin:exam_exam_analytics", args=[unshared_exam.pk])).status_code, 404)

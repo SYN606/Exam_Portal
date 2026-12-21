@@ -248,8 +248,15 @@ class ExamAdmin(ModelAdmin):
     list_filter_submit = True
     search_fields = ("title", "description")
     readonly_fields = ("created_by", "created_at")
+    filter_horizontal = ("shared_with", )
     list_select_related = ("created_by", "category")
     actions = ["clone_selected_exams", "activate_exams", "deactivate_exams"]
+
+    def get_readonly_fields(self, request: HttpRequest, obj: Any = None) -> tuple[str, ...]:
+        ro = list(super().get_readonly_fields(request, obj))
+        if obj is not None and not _is_admin(request.user) and obj.created_by != request.user:
+            ro.append("shared_with")
+        return tuple(dict.fromkeys(ro))
 
     fieldsets = (
         (
@@ -278,10 +285,9 @@ class ExamAdmin(ModelAdmin):
             },
         ),
         (
-            "Ownership",
+            "Ownership & Sharing",
             {
-                "classes": ("collapse", ),
-                "fields": ("created_by", "created_at"),
+                "fields": ("shared_with", "created_by", "created_at"),
             },
         ),
     )
@@ -535,7 +541,7 @@ class ExamAdmin(ModelAdmin):
         )
         if _is_admin(request.user):
             return qs
-        return qs.filter(created_by=request.user)
+        return qs.filter(Q(created_by=request.user) | Q(shared_with=request.user)).distinct()
 
 
 # QUESTION ADMIN
@@ -574,12 +580,14 @@ class QuestionAdmin(ModelAdmin):
             opt_count=Count("options", distinct=True))
         if _is_admin(request.user):
             return qs
-        return qs.filter(exam__created_by=request.user)
+        return qs.filter(Q(exam__created_by=request.user) | Q(exam__shared_with=request.user)).distinct()
 
     def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
                                  **kwargs: Any) -> Any:
         if db_field.name == "exam" and not _is_admin(request.user):
-            kwargs["queryset"] = Exam.objects.filter(created_by=request.user)
+            kwargs["queryset"] = Exam.objects.filter(
+                Q(created_by=request.user) | Q(shared_with=request.user)
+            ).distinct()
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     def get_urls(self) -> list[Any]:
@@ -778,8 +786,13 @@ class QuestionAdmin(ModelAdmin):
                 return redirect(request.path)
 
             exam = Exam.objects.filter(id=exam_id).first()
-            if not exam or (not _is_admin(request.user)
-                            and exam.created_by != request.user):
+            is_owner_or_shared = bool(
+                exam and (
+                    exam.created_by == request.user
+                    or exam.shared_with.filter(pk=request.user.pk).exists()
+                )
+            )
+            if not exam or (not _is_admin(request.user) and not is_owner_or_shared):
                 messages.error(request,
                                "Permission denied or exam does not exist.")
                 return redirect(request.path)
@@ -1239,7 +1252,7 @@ class ParticipantAdmin(ModelAdmin):
         qs = super().get_queryset(request)
         if _is_admin(request.user):
             return qs
-        return qs.filter(exam__created_by=request.user)
+        return qs.filter(Q(exam__created_by=request.user) | Q(exam__shared_with=request.user)).distinct()
 
     @admin.action(description="Force-submit selected in-progress sessions", permissions=["change"])
     def force_submit_sessions(self, request: HttpRequest,
