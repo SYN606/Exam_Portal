@@ -515,6 +515,17 @@ class QuestionAdmin(ModelAdmin):
                 "Adding 2 and 2 equals 4.",
                 "1",
             ])
+            writer.writerow([
+                "MCQ",
+                "What is the output?\n```python\nfor i in range(2):\n    print(i)\n```",
+                "`0 1`",
+                "`0\n1`",
+                "`1 2`",
+                "`Error`",
+                "B",
+                "`range(2)` prints `0` and `1` on separate lines.",
+                "2",
+            ])
             return response
 
         if sample_type in ("TRUE_FALSE", "TF"):
@@ -535,6 +546,13 @@ class QuestionAdmin(ModelAdmin):
                 "Lists in Python can be modified in place.",
                 "1",
             ])
+            writer.writerow([
+                "TRUE_FALSE",
+                "The following Python code prints `True`:\n```python\nx = [1, 2]\nprint(len(x) == 2)\n```",
+                "True",
+                "`len([1, 2])` returns `2`, so `len(x) == 2` is `True`.",
+                "2",
+            ])
             return response
 
         if sample_type == "DESCRIPTIVE":
@@ -552,6 +570,12 @@ class QuestionAdmin(ModelAdmin):
                 "Explain the difference between a list and a tuple in Python.",
                 "Lists are mutable whereas tuples are immutable.",
                 "1",
+            ])
+            writer.writerow([
+                "DESCRIPTIVE",
+                "What does this function return and why?\n```python\ndef add_item(val, items=[]):\n    items.append(val)\n    return items\n```",
+                "Mutable default arguments persist across function calls; use `None` instead.",
+                "2",
             ])
             return response
 
@@ -571,35 +595,35 @@ class QuestionAdmin(ModelAdmin):
         ])
         writer.writerow([
             "MCQ",
-            "What is 2 + 2?",
-            "1",
-            "2",
-            "3",
-            "4",
-            "D",
-            "Adding 2 and 2 equals 4.",
+            "What is the output?\n```python\nfor i in range(2):\n    print(i)\n```",
+            "`0 1`",
+            "`0\n1`",
+            "`1 2`",
+            "`Error`",
+            "B",
+            "`range(2)` prints `0` and `1` on separate lines.",
             "1",
         ])
         writer.writerow([
             "TRUE_FALSE",
-            "Python lists are mutable.",
+            "The following Python code prints `True`:\n```python\nx = [1, 2]\nprint(len(x) == 2)\n```",
             "True",
             "False",
             "",
             "",
             "True",
-            "Lists in Python can be modified in place.",
+            "`len([1, 2])` returns `2`, so `len(x) == 2` is `True`.",
             "2",
         ])
         writer.writerow([
             "DESCRIPTIVE",
-            "Explain the difference between a list and a tuple in Python.",
+            "What does this function return and why?\n```python\ndef add_item(val, items=[]):\n    items.append(val)\n    return items\n```",
             "",
             "",
             "",
             "",
             "",
-            "Lists are mutable whereas tuples are immutable.",
+            "Mutable default arguments persist across function calls; use `None` instead.",
             "3",
         ])
         return response
