@@ -858,3 +858,40 @@ class GoogleOAuthTests(TestCase):
         group.permissions.remove(perm)
         student.refresh_from_db()
         self.assertFalse(student.is_staff)
+
+    def test_non_superuser_cannot_edit_superuser_or_escalate_privileges(self):
+        from django.contrib.auth.models import Group, Permission
+
+        superuser = User.objects.create_superuser(
+            username="root_admin",
+            email="rootadmin@gmail.com",
+            password="ComplexPass123!@#",
+        )
+        mod = User.objects.create_user(
+            username="user_mod",
+            email="usermod@gmail.com",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+        mod_group = Group.objects.create(name="User Moderators")
+        mod_group.permissions.set(
+            Permission.objects.filter(codename__in=["access_admin_site", "view_user", "change_user"])
+        )
+        mod.groups.add(mod_group)
+
+        client = Client()
+        client.login(username="user_mod", password="ComplexPass123!@#")
+
+        # Cannot POST/modify superuser record
+        self.assertEqual(
+            client.post(
+                reverse("admin:home_user_change", args=[superuser.pk]),
+                {"username": "hacked"},
+            ).status_code,
+            403,
+        )
+        # Privilege fields are read-only on own/other non-superuser change page
+        own_change = client.get(reverse("admin:home_user_change", args=[mod.pk]))
+        self.assertEqual(own_change.status_code, 200)
+        self.assertNotContains(own_change, 'name="is_superuser"')
+        self.assertNotContains(own_change, 'name="role"')

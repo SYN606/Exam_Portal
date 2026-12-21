@@ -345,6 +345,8 @@ class ExamAdmin(ModelAdmin):
     def exam_analytics_view(self, request: HttpRequest,
                             exam_id: int) -> HttpResponse:
         exam = get_object_or_404(self.get_queryset(request), pk=exam_id)
+        if not self.has_view_permission(request, exam):
+            raise PermissionDenied
         submitted_count = exam.participants.filter(is_submitted=True).count()
         stats_by_q = {
             row["question_id"]: row
@@ -412,6 +414,8 @@ class ExamAdmin(ModelAdmin):
     def export_exam_csv_view(self, request: HttpRequest,
                              exam_id: int) -> HttpResponse:
         exam = get_object_or_404(self.get_queryset(request), pk=exam_id)
+        if not self.has_view_permission(request, exam):
+            raise PermissionDenied
         response = HttpResponse(content_type="text/csv")
         response[
             "Content-Disposition"] = f'attachment; filename="exam_{exam.pk}_results.csv"'
@@ -437,7 +441,9 @@ class ExamAdmin(ModelAdmin):
         return response
 
     @admin.action(
-        description="Clone selected exams (with questions & options)")
+        description="Clone selected exams (with questions & options)",
+        permissions=["add"],
+    )
     def clone_selected_exams(self, request: HttpRequest,
                              queryset: QuerySet[Exam]) -> None:
         cloned_count = 0
@@ -464,7 +470,9 @@ class ExamAdmin(ModelAdmin):
                 for q in exam.questions.all():
                     new_q = Question.objects.create(
                         exam=new_exam,
+                        question_type=q.question_type,
                         text=q.text,
+                        image=q.image,
                         difficulty=q.difficulty,
                         explanation=q.explanation,
                         order=q.order,
@@ -488,7 +496,7 @@ class ExamAdmin(ModelAdmin):
             messages.SUCCESS,
         )
 
-    @admin.action(description="Activate selected exams")
+    @admin.action(description="Activate selected exams", permissions=["change"])
     def activate_exams(self, request: HttpRequest,
                        queryset: QuerySet[Exam]) -> None:
         updated = queryset.update(is_active=True)
@@ -501,7 +509,7 @@ class ExamAdmin(ModelAdmin):
         self.message_user(request, f"Activated {updated} exam(s).",
                           messages.SUCCESS)
 
-    @admin.action(description="Deactivate selected exams")
+    @admin.action(description="Deactivate selected exams", permissions=["change"])
     def deactivate_exams(self, request: HttpRequest,
                          queryset: QuerySet[Exam]) -> None:
         updated = queryset.update(is_active=False)
@@ -591,6 +599,8 @@ class QuestionAdmin(ModelAdmin):
         return custom_urls + urls
 
     def download_sample_csv(self, request: HttpRequest) -> HttpResponse:
+        if not self.has_add_permission(request):
+            raise PermissionDenied
         sample_type = (request.GET.get("type")
                        or "all").upper().replace("-", "_")
         response = HttpResponse(content_type="text/csv")
@@ -736,6 +746,8 @@ class QuestionAdmin(ModelAdmin):
 
     def import_csv(
             self, request: HttpRequest) -> HttpResponse | HttpResponseRedirect:
+        if not self.has_add_permission(request):
+            raise PermissionDenied
         if request.method == "POST":
             csv_file = request.FILES.get("csv_file")
             exam_id = request.POST.get("exam_id")
@@ -1040,6 +1052,8 @@ class ParticipantAdmin(ModelAdmin):
             self.get_queryset(request).select_related("user", "exam"),
             pk=participant_id,
         )
+        if not self.has_view_permission(request, participant):
+            raise PermissionDenied
 
         if request.method == "POST":
             if not self.has_change_permission(request, participant):
@@ -1227,7 +1241,7 @@ class ParticipantAdmin(ModelAdmin):
             return qs
         return qs.filter(exam__created_by=request.user)
 
-    @admin.action(description="Force-submit selected in-progress sessions")
+    @admin.action(description="Force-submit selected in-progress sessions", permissions=["change"])
     def force_submit_sessions(self, request: HttpRequest,
                               queryset: QuerySet[Participant]) -> None:
         updated = 0
@@ -1250,7 +1264,7 @@ class ParticipantAdmin(ModelAdmin):
         self.message_user(request, f"Force-submitted {updated} session(s).",
                           messages.SUCCESS)
 
-    @admin.action(description="Re-grade selected submitted attempts")
+    @admin.action(description="Re-grade selected submitted attempts", permissions=["change"])
     def regrade_submissions(self, request: HttpRequest,
                             queryset: QuerySet[Participant]) -> None:
         updated = 0

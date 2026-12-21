@@ -1186,3 +1186,44 @@ class ExamLogicAndScoringTests(TestCase):
                 dl_resp = super_client.get(reverse("admin:exam_system_logs") + "?file=examportal.log&download=1")
                 self.assertEqual(dl_resp.status_code, 200)
                 self.assertIn(b"Sample log line", dl_resp.content)
+
+    def test_rbac_group_permissions_and_teacher_scoping(self):
+        from django.contrib.auth.models import Group, Permission
+
+        teacher = User.objects.create_user(
+            username="rbac_teacher",
+            email="rbacteacher@gmail.com",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+        view_only_group = Group.objects.create(name="Exam Reviewers")
+        perms = Permission.objects.filter(
+            codename__in=["access_admin_site", "view_exam", "view_question", "view_participant"]
+        )
+        view_only_group.permissions.set(perms)
+        teacher.groups.add(view_only_group)
+
+        own_exam = Exam.objects.create(title="Teacher Own Exam", duration=15, created_by=teacher)
+        own_part = Participant.objects.create(user=self.user, exam=own_exam, is_submitted=True)
+        other_part = Participant.objects.create(user=self.user, exam=self.exam, is_submitted=True)
+
+        client = Client()
+        client.login(username="rbac_teacher", password="ComplexPass123!@#")
+
+        # Can view own exam analytics, CSV, and participant inspect
+        self.assertEqual(client.get(reverse("admin:exam_exam_analytics", args=[own_exam.pk])).status_code, 200)
+        self.assertEqual(client.get(reverse("admin:export_exam_csv", args=[own_exam.pk])).status_code, 200)
+        self.assertEqual(client.get(reverse("admin:exam_participant_inspect", args=[own_part.pk])).status_code, 200)
+
+        # Cannot view another teacher's exam or participant (404 via scoped queryset)
+        self.assertEqual(client.get(reverse("admin:exam_exam_analytics", args=[self.exam.pk])).status_code, 404)
+        self.assertEqual(client.get(reverse("admin:exam_participant_inspect", args=[other_part.pk])).status_code, 404)
+
+        # Read-only reviewer cannot import CSV or run mutating actions
+        self.assertEqual(client.get(reverse("admin:import_questions_csv")).status_code, 403)
+        client.post(
+            reverse("admin:exam_exam_changelist"),
+            {"action": "deactivate_exams", "_selected_action": [str(own_exam.pk)]},
+        )
+        own_exam.refresh_from_db()
+        self.assertTrue(own_exam.is_active)

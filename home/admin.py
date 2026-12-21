@@ -169,6 +169,22 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
 
     readonly_fields = ('security_answer', )
 
+    def get_readonly_fields(self, request, obj=None):
+        ro = list(super().get_readonly_fields(request, obj))
+        if not request.user.is_superuser:
+            ro.extend(['is_superuser', 'is_staff', 'role', 'groups', 'user_permissions'])
+        return tuple(dict.fromkeys(ro))
+
+    def has_change_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        return super().has_change_permission(request, obj)
+
+    def has_delete_permission(self, request, obj=None):
+        if obj is not None and obj.is_superuser and not request.user.is_superuser:
+            return False
+        return super().has_delete_permission(request, obj)
+
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(
             completed_exams=Count(
@@ -197,7 +213,7 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         url = f"{reverse('home:student-dashboard')}?student_id={obj.pk}"
         return format_html('<a href="{}" style="font-weight:600;">View Dashboard</a>', url)
 
-    @admin.action(description="Clear security recovery question & answer")
+    @admin.action(description="Clear security recovery question & answer", permissions=["change"])
     def clear_security_recovery(self, request, queryset):
         updated = queryset.update(security_question="", security_answer="")
         self.message_user(
