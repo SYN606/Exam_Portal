@@ -1,6 +1,8 @@
-from django.contrib.auth.models import AbstractUser
+from django.contrib.auth.models import AbstractUser, Group
 from django.contrib.auth.hashers import make_password, check_password
 from django.db import models
+from django.db.models.signals import m2m_changed
+from django.dispatch import receiver
 
 
 class User(AbstractUser):
@@ -58,6 +60,20 @@ class User(AbstractUser):
             return False
         return check_password(raw_answer.strip().lower(), self.security_answer)
 
+    def _has_admin_access_permission(self) -> bool:
+        if not self.pk:
+            return False
+        return (
+            self.groups.filter(
+                permissions__codename="access_admin_site",
+                permissions__content_type__app_label="home",
+            ).exists()
+            or self.user_permissions.filter(
+                codename="access_admin_site",
+                content_type__app_label="home",
+            ).exists()
+        )
+
     def save(self, *args, **kwargs):
         if self.is_superuser:
             self.role = self.Role.ADMIN
@@ -65,9 +81,38 @@ class User(AbstractUser):
         elif self.role in [self.Role.ADMIN, self.Role.TEACHER]:
             self.is_staff = True
         else:
-            self.is_staff = False
+            self.is_staff = self._has_admin_access_permission()
 
         super().save(*args, **kwargs)
+
+    class Meta(AbstractUser.Meta):
+        permissions = [
+            ("access_admin_site", "Can log in to the admin site"),
+        ]
+
+
+def _sync_staff_for_users(users_qs) -> None:
+    for user in users_qs.iterator():
+        desired = bool(
+            user.is_superuser
+            or user.role in (User.Role.ADMIN, User.Role.TEACHER)
+            or user._has_admin_access_permission()
+        )
+        if user.is_staff != desired:
+            User.objects.filter(pk=user.pk).update(is_staff=desired)
+
+
+@receiver(m2m_changed, sender=User.groups.through)
+@receiver(m2m_changed, sender=User.user_permissions.through)
+def sync_user_staff_on_user_perm_change(sender, instance, action, **kwargs):
+    if action in ("post_add", "post_remove", "post_clear") and isinstance(instance, User):
+        _sync_staff_for_users(User.objects.filter(pk=instance.pk))
+
+
+@receiver(m2m_changed, sender=Group.permissions.through)
+def sync_group_members_staff_on_group_perm_change(sender, instance, action, **kwargs):
+    if action in ("post_add", "post_remove", "post_clear") and isinstance(instance, Group):
+        _sync_staff_for_users(User.objects.filter(groups=instance).distinct())
 
 
 class ContactMessage(models.Model):

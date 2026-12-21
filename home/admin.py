@@ -31,9 +31,17 @@ class GroupedPermissionsWidget(forms.CheckboxSelectMultiple):
             "content_type__model",
             "codename",
         )
+        admin_access_perm = None
         for perm in all_perms:
             app_label = perm.content_type.app_label
             model_name = perm.content_type.model
+            if app_label == "home" and perm.codename == "access_admin_site":
+                admin_access_perm = {
+                    "id": str(perm.pk),
+                    "codename": perm.codename,
+                    "label": perm.name,
+                }
+                continue
             ct_map[(app_label, model_name)] = perm.content_type
             grouped[(app_label, model_name)].append({
                 "id": str(perm.pk),
@@ -41,9 +49,14 @@ class GroupedPermissionsWidget(forms.CheckboxSelectMultiple):
                 "label": perm.name,
             })
 
+        app_priority = {"exam": 0, "home": 1, "auth": 2}
         permission_groups = []
-        total_permissions = 0
-        for (app_label, model_name), perms in grouped.items():
+        total_permissions = 1 if admin_access_perm else 0
+        sorted_items = sorted(
+            grouped.items(),
+            key=lambda kv: (app_priority.get(kv[0][0], 9), kv[0][0], kv[0][1]),
+        )
+        for (app_label, model_name), perms in sorted_items:
             total_permissions += len(perms)
             app_display = app_label.replace("_", " ").title()
             model_cls = ct_map[(app_label, model_name)].model_class()
@@ -66,6 +79,7 @@ class GroupedPermissionsWidget(forms.CheckboxSelectMultiple):
             {
                 "widget_name": name,
                 "selected_ids": selected_ids,
+                "admin_access_perm": admin_access_perm,
                 "permission_groups": permission_groups,
                 "total_permissions": total_permissions,
             },

@@ -1,4 +1,4 @@
-<div class="w-full space-y-5 pt-1" x-data="{
+<div class="w-full flex flex-col gap-5 pt-1" style="gap: 1.25rem;" x-data="{
     query: '',
     selectedCount: {{ selected_ids|length }},
     updateCount() {
@@ -27,27 +27,52 @@
         return label.toLowerCase().includes(this.query.trim().toLowerCase());
     }
 }">
-    <!-- Top Toolbar: Search + Quick Actions + Counter -->
+    {% if admin_access_perm %}
+    <!-- Admin Site Login Access Card -->
+    <label
+        class="flex items-center justify-between gap-4 p-4 rounded-default border border-primary-200 dark:border-primary-800 bg-primary-50/60 dark:bg-base-800 cursor-pointer transition hover:border-primary-400">
+        <div class="flex items-start gap-3">
+            <span
+                class="flex h-9 w-9 shrink-0 items-center justify-center rounded-default bg-primary-600 text-white">
+                <span class="material-symbols-outlined text-lg">admin_panel_settings</span>
+            </span>
+            <div>
+                <span class="block text-sm font-semibold text-base-900 dark:text-base-100">
+                    Allow Admin Site Login
+                </span>
+                <span class="block text-xs text-base-500 dark:text-base-400 mt-0.5">
+                    Grants staff access so members of this group can sign in to the admin portal.
+                </span>
+            </div>
+        </div>
+        <input type="checkbox" name="{{ widget_name }}" value="{{ admin_access_perm.id }}"
+            data-group="home_admin_access" data-codename="{{ admin_access_perm.codename }}" @change="updateCount()"
+            {% if admin_access_perm.id in selected_ids %}checked{% endif %}
+            class="h-5 w-5 shrink-0 rounded border-primary-300 dark:border-base-600 text-primary-600 focus:ring-primary-500" />
+    </label>
+    {% endif %}
+
+    <!-- Top Toolbar: Search + Quick Presets + Counter -->
     <div
-        class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 rounded-default border border-base-200 dark:border-base-700 bg-base-50 dark:bg-base-800">
+        class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 p-4 rounded-default border border-base-200 dark:border-base-700 bg-base-50 dark:bg-base-800">
         <div class="relative flex-1 max-w-sm">
             <span class="material-symbols-outlined text-base text-base-400 absolute left-3 top-2.5">search</span>
             <input type="text" x-model="query" placeholder="Filter models or permissions..."
                 class="w-full pl-9 pr-3 py-2 text-sm rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-900 dark:text-base-100 focus:outline-none focus:ring-2 focus:ring-primary-500" />
         </div>
 
-        <div class="flex flex-wrap items-center gap-2.5 text-xs font-medium">
+        <div class="flex flex-wrap items-center gap-2 text-xs font-medium">
             <span
                 class="px-3 py-1.5 rounded-default bg-primary-50 dark:bg-primary-900 text-primary-700 dark:text-primary-200 border border-primary-200 dark:border-primary-700">
                 <span x-text="selectedCount"></span> / {{ total_permissions }} selected
             </span>
-            <button type="button" @click="setAll(true)"
-                class="px-3 py-1.5 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 transition">
-                Select All
-            </button>
             <button type="button" @click="setViewOnly()"
-                class="px-3 py-1.5 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-800 transition">
+                class="px-3 py-1.5 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-700 transition">
                 View Only
+            </button>
+            <button type="button" @click="setAll(true)"
+                class="px-3 py-1.5 rounded-default border border-base-200 dark:border-base-700 bg-white dark:bg-base-900 text-base-700 dark:text-base-200 hover:bg-base-100 dark:hover:bg-base-700 transition">
+                Select All
             </button>
             <button type="button" @click="setAll(false)"
                 class="px-3 py-1.5 rounded-default border border-red-200 dark:border-red-800 bg-white dark:bg-base-900 text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-900 transition">
@@ -65,7 +90,7 @@
             <div
                 class="px-4 py-3 bg-base-50 dark:bg-base-800 border-b border-base-200 dark:border-base-700 flex items-center justify-between gap-3">
                 <div class="min-w-0">
-                    <span class="text-[10px] font-semibold uppercase tracking-wider text-base-400 block truncate">
+                    <span class="text-[10px] font-semibold uppercase tracking-wider text-primary-600 dark:text-primary-400 block truncate">
                         {{ group.app_label }}
                     </span>
                     <h3 class="text-sm font-semibold text-base-900 dark:text-base-100 truncate mt-0.5">
@@ -79,14 +104,13 @@
             </div>
 
             <!-- Checkboxes -->
-            <div class="p-4 space-y-3">
+            <div class="p-4 space-y-2">
                 {% for perm in group.permissions %}
                 <label
-                    class="flex items-start gap-3 text-sm text-base-700 dark:text-base-200 cursor-pointer hover:text-base-900 dark:hover:text-white py-0.5"
-                    style="gap: 0.65rem;">
+                    class="flex items-center gap-3 px-2.5 py-1.5 rounded-default text-sm text-base-700 dark:text-base-200 cursor-pointer hover:bg-base-50 dark:hover:bg-base-800 hover:text-base-900 dark:hover:text-white transition">
                     <input type="checkbox" name="{{ widget_name }}" value="{{ perm.id }}" data-group="{{ group.key }}"
                         data-codename="{{ perm.codename }}" @change="updateCount()" {% if perm.id in selected_ids %}checked{% endif %}
-                        class="mt-0.5 h-4 w-4 shrink-0 rounded border-base-300 dark:border-base-600 text-primary-600 focus:ring-primary-500" />
+                        class="h-4 w-4 shrink-0 rounded border-base-300 dark:border-base-600 text-primary-600 focus:ring-primary-500" />
                     <span class="leading-snug">{{ perm.label }}</span>
                 </label>
                 {% endfor %}

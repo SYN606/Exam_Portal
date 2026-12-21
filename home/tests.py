@@ -831,3 +831,30 @@ class GoogleOAuthTests(TestCase):
         self.assertEqual(oauth_user.username, "custom_student_99")
         self.assertEqual(oauth_user.first_name, "Aarav")
         self.assertEqual(oauth_user.last_name, "Sharma")
+
+    def test_group_admin_site_permission_syncs_is_staff(self):
+        from django.contrib.auth.models import Group, Permission
+
+        student = User.objects.create_user(
+            username="promoted_teacher",
+            email="teacher_promo@gmail.com",
+            password="ComplexPass123!@#",
+            role=User.Role.STUDENT,
+        )
+        self.assertFalse(student.is_staff)
+
+        group = Group.objects.create(name="Moderators")
+        perm = Permission.objects.get(
+            codename="access_admin_site",
+            content_type__app_label="home",
+        )
+        group.permissions.add(perm)
+        student.groups.add(group)
+
+        student.refresh_from_db()
+        self.assertTrue(student.is_staff)
+
+        # Removing the permission from the group revokes is_staff
+        group.permissions.remove(perm)
+        student.refresh_from_db()
+        self.assertFalse(student.is_staff)
