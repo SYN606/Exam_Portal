@@ -607,13 +607,18 @@ function examApp() {
 
     init() {
       this.questionEnteredAt = Date.now();
-      this.timerInterval = setInterval(() => {
-        this.timeLeft--;
-        if (this.timeLeft < 0) {
+      this.deadlineAt = Date.now() + Math.max(0, Number(this.timeLeft) || 0) * 1000;
+      const syncTimer = () => {
+        const secs = Math.max(0, Math.ceil((this.deadlineAt - Date.now()) / 1000));
+        this.timeLeft = secs;
+        if (secs <= 0 && !this.isSubmitting) {
           clearInterval(this.timerInterval);
+          this.timerInterval = null;
           this.submitExam('Time is up! Exam auto-submitted.');
         }
-      }, 1000);
+      };
+      syncTimer();
+      this.timerInterval = setInterval(syncTimer, 500);
 
       if (this.proctoringEnabled) {
         const onFullscreenChange = () => {

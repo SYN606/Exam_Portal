@@ -1,3 +1,4 @@
+from datetime import timedelta
 import json
 import logging
 import random
@@ -16,20 +17,22 @@ from ..models import Option, Participant, ParticipantAnswer, Question
 
 logger = logging.getLogger(__name__)
 MAX_PROCTORING_WARNINGS = 3
+SUBMISSION_GRACE_SECONDS = 15
 
 
 def _validate_active_session(participant: Participant,
-                             now) -> tuple[str | None, bool]:
+                             now,
+                             grace_seconds: int = 0) -> tuple[str | None, bool]:
     """Return (error_message, time_expired) for an active exam session."""
     if participant.is_submitted:
         return "Exam already submitted", False
     exam = participant.exam
     if not exam.is_active:
         return "Exam is no longer active", False
-    if exam.end_time and now > exam.end_time:
+    if exam.end_time and now > exam.end_time + timedelta(seconds=grace_seconds):
         return "Time expired", True
     elapsed = (now - participant.started_at).total_seconds()
-    if elapsed > exam.duration * 60:
+    if elapsed > exam.duration * 60 + grace_seconds:
         return "Time expired", True
     return None, False
 
@@ -143,7 +146,8 @@ class SubmitExamView(LoginRequiredMixin, View):
                 return JsonResponse({"error": "Already submitted"}, status=400)
 
             now = timezone.now()
-            err, is_expired = _validate_active_session(participant, now)
+            err, is_expired = _validate_active_session(
+                participant, now, grace_seconds=SUBMISSION_GRACE_SECONDS)
             if err and err != "Exam is no longer active":
                 if is_expired:
                     participant.is_submitted = True

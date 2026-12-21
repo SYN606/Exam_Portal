@@ -133,8 +133,12 @@ class StartExamView(LoginRequiredMixin, View):
             questions = [q for q in all_questions if q.pk in existing_set]
             rng.shuffle(questions)
 
-        elapsed = (timezone.now() - participant.started_at).total_seconds()
+        now = timezone.now()
+        elapsed = (now - participant.started_at).total_seconds()
         remaining_seconds = max(0, exam.duration * 60 - int(elapsed))
+        if exam.end_time:
+            end_remaining = max(0, int((exam.end_time - now).total_seconds()))
+            remaining_seconds = min(remaining_seconds, end_remaining)
 
         if remaining_seconds <= 0:
             participant.is_submitted = True

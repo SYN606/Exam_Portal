@@ -5,11 +5,9 @@
 <div class="px-4 lg:px-12 py-3 text-xs text-base-500 dark:text-base-400 flex items-center gap-2">
   <a href="{% url 'admin:index' %}" class="hover:text-primary-600">{% translate 'Home' %}</a>
   <span>/</span>
-  <a href="{% url 'admin:app_list' app_label=opts.app_label %}" class="hover:text-primary-600">{{
-    opts.app_config.verbose_name }}</a>
+  <a href="{% url 'admin:app_list' app_label=opts.app_label %}" class="hover:text-primary-600">{{ opts.app_config.verbose_name }}</a>
   <span>/</span>
-  <a href="{% url opts|admin_urlname:'changelist' %}" class="hover:text-primary-600">{{
-    opts.verbose_name_plural|capfirst }}</a>
+  <a href="{% url opts|admin_urlname:'changelist' %}" class="hover:text-primary-600">{{ opts.verbose_name_plural|capfirst }}</a>
   <span>/</span>
   <span class="text-base-900 dark:text-base-100 font-medium">{% translate 'Import CSV' %}</span>
 </div>
