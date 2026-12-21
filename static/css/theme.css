@@ -575,3 +575,44 @@ html.dark svg text.fill-gray-400 {
   color: var(--ep-text-primary);
   background-color: var(--ep-bg-muted);
 }
+
+/* Code blocks and inline code in questions & options */
+.exam-code-block {
+  display: block;
+  margin: 0.625rem 0;
+  padding: 0.875rem 1rem;
+  border-radius: 0.75rem;
+  background-color: #0f172a;
+  color: #e2e8f0;
+  border: 1px solid #1e293b;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.85em;
+  line-height: 1.55;
+  overflow-x: auto;
+  white-space: pre;
+  text-align: left;
+  font-weight: 400;
+}
+
+.exam-inline-code {
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.375rem;
+  background-color: #f1f5f9;
+  color: #3730a3;
+  border: 1px solid #e2e8f0;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+  font-size: 0.88em;
+  font-weight: 500;
+}
+
+html.dark .exam-code-block {
+  background-color: #020617;
+  color: #e2e8f0;
+  border-color: #334155;
+}
+
+html.dark .exam-inline-code {
+  background-color: #1e293b;
+  color: #a5b4fc;
+  border-color: #334155;
+}

@@ -2,6 +2,8 @@ import uuid
 from typing import TYPE_CHECKING
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.db.models.signals import post_delete
+from django.dispatch import receiver
 from django.contrib.auth import get_user_model
 
 User = get_user_model()
@@ -381,3 +383,10 @@ class AdminAuditLog(models.Model):
     def __str__(self):
         actor_name = self.actor.username if self.actor else "System"
         return f"{actor_name}: {self.action} ({self.created_at:%Y-%m-%d %H:%M})"
+
+
+@receiver(post_delete, sender=Question)
+def delete_question_image_file(sender, instance: Question, **kwargs) -> None:
+    """Remove uploaded question diagram from storage when a Question (or its Exam) is deleted."""
+    if instance.image:
+        instance.image.delete(save=False)

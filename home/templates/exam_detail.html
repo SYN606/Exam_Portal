@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static exam_format %}
 
 {% block title %}{{ participant.exam.title }} — Detailed Result Review{% endblock %}
 {% block meta_robots %}noindex, nofollow{% endblock %}
@@ -236,7 +236,7 @@
                     <div class="space-y-1.5">
                         <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
                             <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
-                            {{ ans.question.text }}
+                            {{ ans.question.text|format_code }}
                         </h2>
                         <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-500">
                             <span class="px-2 py-0.5 rounded bg-purple-50 text-purple-700">Descriptive</span>
@@ -304,7 +304,7 @@
                     <div class="space-y-1.5">
                         <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
                             <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
-                            {{ ans.question.text }}
+                            {{ ans.question.text|format_code }}
                         </h2>
                         <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-500">
                             <span class="px-2 py-0.5 rounded bg-gray-100">{{ ans.question.get_difficulty_display }}</span>
@@ -341,7 +341,7 @@
                             {% else %}
                             <i class="far fa-circle text-gray-300 text-lg"></i>
                             {% endif %}
-                            <span>{{ opt.text }}</span>
+                            <span>{{ opt.text|format_code }}</span>
                         </div>
                         {% if opt.is_correct %}
                         <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white">
@@ -377,7 +377,7 @@
                     <div class="space-y-1.5">
                         <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
                             <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
-                            {{ ans.question.text }}
+                            {{ ans.question.text|format_code }}
                         </h2>
                         <div class="flex flex-wrap items-center gap-2 text-[11px] font-semibold text-gray-500">
                             <span class="px-2 py-0.5 rounded bg-gray-100">{{ ans.question.get_difficulty_display }}</span>
@@ -414,7 +414,7 @@
                             {% else %}
                             <i class="far fa-circle text-gray-300 text-lg"></i>
                             {% endif %}
-                            <span>{{ opt.text }}</span>
+                            <span>{{ opt.text|format_code }}</span>
                         </div>
                         {% if opt.is_correct %}
                         <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white">
@@ -449,7 +449,7 @@
                 <div class="flex items-start justify-between gap-3">
                     <h2 class="text-base sm:text-lg font-semibold text-gray-900 leading-snug">
                         <span class="text-indigo-600 font-bold mr-1">Q{{ forloop.counter }}.</span>
-                        {{ ans.question.text }}
+                        {{ ans.question.text|format_code }}
                     </h2>
                     <span
                         class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700 border border-rose-200/60 whitespace-nowrap">
@@ -476,7 +476,7 @@
                             {% else %}
                             <i class="far fa-circle text-gray-300 text-lg"></i>
                             {% endif %}
-                            <span>{{ opt.text }}</span>
+                            <span>{{ opt.text|format_code }}</span>
                         </div>
                         {% if opt.is_correct %}
                         <span class="px-2.5 py-1 text-xs font-semibold rounded-lg bg-emerald-600 text-white">

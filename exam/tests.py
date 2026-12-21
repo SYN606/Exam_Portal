@@ -463,6 +463,50 @@ class ExamLogicAndScoringTests(TestCase):
             Question.QuestionType.DESCRIPTIVE,
         )
 
+    def test_format_code_renders_blocks_and_escapes_xss(self):
+        from exam.templatetags.exam_format import format_code
+
+        raw = "Output of `x = <script>alert(1)</script>`:\n```python\nprint(1 + 2)\n```"
+        rendered = format_code(raw)
+        self.assertIn('<code class="exam-inline-code">', rendered)
+        self.assertIn('<pre class="exam-code-block"><code>print(1 + 2)</code></pre>', rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertNotIn("<script>alert(1)</script>", rendered)
+
+    def test_csv_import_preserves_multiline_code_blocks(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        User.objects.create_superuser(
+            username="admin_csv_code",
+            email="csvcode@gmail.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_csv_code", password="ComplexPass123!@#")
+
+        csv_body = (
+            'question_type,question,option_a,option_b,option_c,option_d,correct_option,explanation,order\n'
+            'MCQ,"What is the output?\n```python\nfor i in range(2):\n    print(i)\n```",`0 1`,"`0\n1`",`1 2`,`Error`,B,Prints 0 then 1,20\n'
+        ).encode("utf-8")
+        csv_file = SimpleUploadedFile("code.csv", csv_body, content_type="text/csv")
+
+        resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": self.exam.pk, "csv_file": csv_file},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        q = Question.objects.get(exam=self.exam, order=20)
+        self.assertIn("```python\nfor i in range(2):\n    print(i)\n```", q.text)
+        self.assertTrue(q.options.filter(text="`0 1`").exists())
+
+    def test_deleting_exam_cascades_to_questions_and_options(self):
+        exam_id = self.exam.pk
+        self.assertGreater(Question.objects.filter(exam_id=exam_id).count(), 0)
+        self.exam.delete()
+        self.assertFalse(Question.objects.filter(exam_id=exam_id).exists())
+        self.assertFalse(Option.objects.filter(question__exam_id=exam_id).exists())
+
         # Check that result page loads and shows the warning message
         result_url = reverse("exam:result_page",
                              kwargs={"participant_uuid": participant.uuid})
@@ -1345,3 +1389,47 @@ class ExamLogicAndScoringTests(TestCase):
                                  text="What is HTTP?").question_type,
             Question.QuestionType.DESCRIPTIVE,
         )
+
+    def test_format_code_renders_blocks_and_escapes_xss(self):
+        from exam.templatetags.exam_format import format_code
+
+        raw = "Output of `x = <script>alert(1)</script>`:\n```python\nprint(1 + 2)\n```"
+        rendered = format_code(raw)
+        self.assertIn('<code class="exam-inline-code">', rendered)
+        self.assertIn('<pre class="exam-code-block"><code>print(1 + 2)</code></pre>', rendered)
+        self.assertIn("&lt;script&gt;alert(1)&lt;/script&gt;", rendered)
+        self.assertNotIn("<script>alert(1)</script>", rendered)
+
+    def test_csv_import_preserves_multiline_code_blocks(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+
+        User.objects.create_superuser(
+            username="admin_csv_code",
+            email="csvcode@gmail.com",
+            password="ComplexPass123!@#",
+        )
+        admin_client = Client()
+        admin_client.login(username="admin_csv_code", password="ComplexPass123!@#")
+
+        csv_body = (
+            'question_type,question,option_a,option_b,option_c,option_d,correct_option,explanation,order\n'
+            'MCQ,"What is the output?\n```python\nfor i in range(2):\n    print(i)\n```",`0 1`,"`0\n1`",`1 2`,`Error`,B,Prints 0 then 1,20\n'
+        ).encode("utf-8")
+        csv_file = SimpleUploadedFile("code.csv", csv_body, content_type="text/csv")
+
+        resp = admin_client.post(
+            reverse("admin:import_questions_csv"),
+            {"exam_id": self.exam.pk, "csv_file": csv_file},
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        q = Question.objects.get(exam=self.exam, order=20)
+        self.assertIn("```python\nfor i in range(2):\n    print(i)\n```", q.text)
+        self.assertTrue(q.options.filter(text="`0 1`").exists())
+
+    def test_deleting_exam_cascades_to_questions_and_options(self):
+        exam_id = self.exam.pk
+        self.assertGreater(Question.objects.filter(exam_id=exam_id).count(), 0)
+        self.exam.delete()
+        self.assertFalse(Question.objects.filter(exam_id=exam_id).exists())
+        self.assertFalse(Option.objects.filter(question__exam_id=exam_id).exists())

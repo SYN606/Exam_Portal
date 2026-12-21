@@ -109,6 +109,29 @@ function examApp() {
       return ['text-xs sm:text-sm', 'text-sm sm:text-base', 'text-base sm:text-lg'][this.fontSizeLevel] || 'text-sm sm:text-base';
     },
 
+    formatRichText(raw) {
+      if (!raw) return '';
+      const escaped = String(raw)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+      const blocks = [];
+      const withTokens = escaped.replace(/```([a-zA-Z0-9_+-]*)\r?\n?([\s\S]*?)```/g, (_, _lang, code) => {
+        const idx = blocks.length;
+        const trimmed = code.replace(/^\r?\n|\r?\n$/g, '');
+        blocks.push(`<pre class="exam-code-block"><code>${trimmed}</code></pre>`);
+        return `@@CODEBLOCK_${idx}@@`;
+      });
+      const withInline = withTokens.replace(/`([^`\n]+)`/g, '<code class="exam-inline-code">$1</code>');
+      let html = withInline.replace(/\r\n/g, '\n').replace(/\n/g, '<br>');
+      blocks.forEach((blk, idx) => {
+        html = html.replace(`@@CODEBLOCK_${idx}@@`, blk);
+      });
+      return html;
+    },
+
     increaseFont() {
       if (this.fontSizeLevel < 2) this.fontSizeLevel++;
     },
