@@ -4,7 +4,9 @@ from django.contrib import admin, messages
 from django.contrib.auth.admin import GroupAdmin as BaseGroupAdmin
 from django.contrib.auth.admin import UserAdmin as BaseUserAdmin
 from django.contrib.auth.models import Group, Permission
+from django.db import transaction
 from django.db.models import Avg, Count, Q
+from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils.html import format_html
@@ -14,6 +16,7 @@ from unfold.admin import ModelAdmin
 from unfold.decorators import display
 from unfold.forms import AdminPasswordChangeForm, UserChangeForm, UserCreationForm
 
+from exam.models import AdminAuditLog, Exam, Participant, Question
 from .models import ContactMessage, User
 
 admin.site.unregister(Group)
@@ -184,6 +187,70 @@ class UserAdmin(BaseUserAdmin, ModelAdmin):
         if obj is not None and obj.is_superuser and not request.user.is_superuser:
             return False
         return super().has_delete_permission(request, obj)
+
+    def delete_queryset(self, request, queryset):
+        if request.POST.get("delete_exams_mode") != "delete_all":
+            Exam.objects.filter(created_by__in=queryset).update(created_by=None)
+        super().delete_queryset(request, queryset)
+
+    def delete_view(self, request, object_id, extra_context=None):
+        obj = get_object_or_404(User, pk=object_id)
+        if not self.has_delete_permission(request, obj):
+            return super().delete_view(request, object_id, extra_context=extra_context)
+
+        created_exams_qs = Exam.objects.filter(created_by=obj)
+        created_exams_count = created_exams_qs.count()
+        if created_exams_count == 0:
+            return super().delete_view(request, object_id, extra_context=extra_context)
+
+        created_questions_count = Question.objects.filter(exam__in=created_exams_qs).count()
+        created_participants_count = Participant.objects.filter(exam__in=created_exams_qs).count()
+
+        if request.method == "POST":
+            mode = request.POST.get("delete_exams_mode", "keep")
+            if mode not in ("keep", "delete_all"):
+                mode = "keep"
+
+            username = obj.username
+            user_pk = obj.pk
+            with transaction.atomic():
+                if mode == "keep":
+                    created_exams_qs.update(created_by=None)
+                obj.delete()
+
+            AdminAuditLog.record(
+                action="admin.user_deleted",
+                actor=request.user,
+                target_model="User",
+                target_id=str(user_pk),
+                details=f"Deleted user '{username}' (exams_mode={mode}, exams={created_exams_count})",
+            )
+            if mode == "keep":
+                self.message_user(
+                    request,
+                    f"Deleted user '{username}' while keeping {created_exams_count} exam(s), questions, and results.",
+                    messages.SUCCESS,
+                )
+            else:
+                self.message_user(
+                    request,
+                    f"Deleted user '{username}' and all {created_exams_count} exam(s) created by them.",
+                    messages.WARNING,
+                )
+            return redirect("admin:home_user_changelist")
+
+        context = {
+            **self.admin_site.each_context(request),
+            "opts": self.model._meta,
+            "title": f"Delete User: {obj.username}",
+            "object": obj,
+            "created_exams_count": created_exams_count,
+            "created_questions_count": created_questions_count,
+            "created_participants_count": created_participants_count,
+        }
+        if extra_context:
+            context.update(extra_context)
+        return render(request, "admin/user_delete_confirmation.html", context)
 
     def get_queryset(self, request):
         return super().get_queryset(request).annotate(

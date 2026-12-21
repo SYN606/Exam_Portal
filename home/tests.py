@@ -895,3 +895,55 @@ class GoogleOAuthTests(TestCase):
         self.assertEqual(own_change.status_code, 200)
         self.assertNotContains(own_change, 'name="is_superuser"')
         self.assertNotContains(own_change, 'name="role"')
+
+    def test_delete_superuser_prompts_and_supports_keep_or_delete_all_exams(self):
+        from exam.models import Exam, Question
+
+        acting_super = User.objects.create_superuser(
+            username="acting_super",
+            email="actingsuper@gmail.com",
+            password="ComplexPass123!@#",
+        )
+        super_keep = User.objects.create_superuser(
+            username="super_keep",
+            email="superkeep@gmail.com",
+            password="ComplexPass123!@#",
+        )
+        super_wipe = User.objects.create_superuser(
+            username="super_wipe",
+            email="superwipe@gmail.com",
+            password="ComplexPass123!@#",
+        )
+
+        kept_exam = Exam.objects.create(title="Kept Exam", duration=10, created_by=super_keep)
+        Question.objects.create(exam=kept_exam, text="Kept Q1?")
+
+        wiped_exam = Exam.objects.create(title="Wiped Exam", duration=10, created_by=super_wipe)
+        Question.objects.create(exam=wiped_exam, text="Wiped Q1?")
+
+        client = Client()
+        client.login(username="acting_super", password="ComplexPass123!@#")
+
+        # GET confirmation page asks whether to keep or delete all
+        get_resp = client.get(reverse("admin:home_user_delete", args=[super_keep.pk]))
+        self.assertEqual(get_resp.status_code, 200)
+        self.assertContains(get_resp, "Delete account only")
+        self.assertContains(get_resp, "Delete account AND all related exams")
+
+        # POST keep -> deletes user, keeps exam & question
+        client.post(
+            reverse("admin:home_user_delete", args=[super_keep.pk]),
+            {"delete_exams_mode": "keep"},
+        )
+        self.assertFalse(User.objects.filter(pk=super_keep.pk).exists())
+        kept_exam.refresh_from_db()
+        self.assertIsNone(kept_exam.created_by)
+        self.assertTrue(Question.objects.filter(exam=kept_exam).exists())
+
+        # POST delete_all -> deletes user AND exam & question
+        client.post(
+            reverse("admin:home_user_delete", args=[super_wipe.pk]),
+            {"delete_exams_mode": "delete_all"},
+        )
+        self.assertFalse(User.objects.filter(pk=super_wipe.pk).exists())
+        self.assertFalse(Exam.objects.filter(pk=wiped_exam.pk).exists())
