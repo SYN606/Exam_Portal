@@ -256,20 +256,41 @@ class ProfileView(LoginRequiredMixin, View):
 
     def post(self, request):
         user = request.user
-        current_password = request.POST.get("current_password", "")
-        if not current_password or not user.check_password(current_password):
-            messages.error(request, "Current password is incorrect.")
-            return render(
-                request,
-                self.template_name,
-                {"questions": User.SecurityQuestion.choices},
-            )
+        if user.has_usable_password():
+            current_password = request.POST.get("current_password", "")
+            if not current_password or not user.check_password(current_password):
+                messages.error(request, "Current password is incorrect.")
+                return render(
+                    request,
+                    self.template_name,
+                    {"questions": User.SecurityQuestion.choices},
+                )
 
+        new_username = request.POST.get("username", "").strip()
+        first_name = request.POST.get("first_name", "").strip()[:150]
+        last_name = request.POST.get("last_name", "").strip()[:150]
         email = request.POST.get("email", "").strip()
         new_password = request.POST.get("new_password", "")
         confirm_password = request.POST.get("confirm_password", "")
         security_question = request.POST.get("security_question", "").strip()
         security_answer = request.POST.get("security_answer", "").strip()
+
+        if new_username and new_username != user.username:
+            try:
+                user.username_validator(new_username)
+            except ValidationError as exc:
+                messages.error(request, exc.messages[0] if exc.messages else "Please enter a valid username.")
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            if len(new_username) < 3 or len(new_username) > 150:
+                messages.error(request, "Username must be between 3 and 150 characters.")
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            if User.objects.filter(username__iexact=new_username).exclude(pk=user.pk).exists():
+                messages.error(request, "That username is already taken.")
+                return render(request, self.template_name, {"questions": User.SecurityQuestion.choices})
+            user.username = new_username
+
+        user.first_name = first_name
+        user.last_name = last_name
 
         if email and email != user.email:
             try:

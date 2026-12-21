@@ -805,3 +805,29 @@ class GoogleOAuthTests(TestCase):
         self.assertFalse(User.objects.filter(pk=student.pk).exists())
         self.assertFalse(Participant.objects.filter(exam=exam).exists())
         self.assertFalse(ContactMessage.objects.filter(email="delete_me@gmail.com").exists())
+
+    def test_oauth_user_can_customize_name_and_username_without_password(self):
+        oauth_user = User.objects.create_user(
+            username="google_raw_name",
+            email="oauth_custom@gmail.com",
+        )
+        oauth_user.set_unusable_password()
+        oauth_user.save()
+
+        self.client.force_login(oauth_user)
+        resp = self.client.post(
+            reverse("home:profile"),
+            {
+                "username": "custom_student_99",
+                "first_name": "Aarav",
+                "last_name": "Sharma",
+                "email": "oauth_custom@gmail.com",
+            },
+            follow=True,
+        )
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, "Profile settings updated successfully.")
+        oauth_user.refresh_from_db()
+        self.assertEqual(oauth_user.username, "custom_student_99")
+        self.assertEqual(oauth_user.first_name, "Aarav")
+        self.assertEqual(oauth_user.last_name, "Sharma")

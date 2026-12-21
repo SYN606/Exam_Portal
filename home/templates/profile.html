@@ -24,6 +24,27 @@
     {% csrf_token %}
 
     <div>
+      <label for="id_username" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Username</label>
+      <input id="id_username" type="text" name="username" value="{{ request.user.username }}" required
+        class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div>
+        <label for="id_first_name" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">First Name</label>
+        <input id="id_first_name" type="text" name="first_name" value="{{ request.user.first_name }}"
+          placeholder="First name"
+          class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+      <div>
+        <label for="id_last_name" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Last Name</label>
+        <input id="id_last_name" type="text" name="last_name" value="{{ request.user.last_name }}"
+          placeholder="Last name"
+          class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+      </div>
+    </div>
+
+    <div>
       <label for="id_email" class="block text-xs font-bold uppercase tracking-wider text-gray-500 mb-1.5">Email Address</label>
       <input id="id_email" type="email" name="email" value="{{ request.user.email }}"
         class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
@@ -63,6 +84,7 @@
       </div>
     </div>
 
+    {% if request.user.has_usable_password %}
     <div class="pt-3 border-t border-gray-100">
       <label for="id_current_password" class="block text-xs font-bold uppercase tracking-wider text-rose-600 mb-1.5">
         Current Password (Required to Save Changes)
@@ -71,6 +93,7 @@
         placeholder="Enter your current password"
         class="w-full px-4 py-2.5 rounded-xl border border-gray-200 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500" />
     </div>
+    {% endif %}
 
     <button type="submit"
       class="w-full py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-semibold text-sm transition shadow-sm">
