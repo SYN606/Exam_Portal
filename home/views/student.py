@@ -4,7 +4,7 @@ from django.db.models import Avg, Count, Max, Q, Sum
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.views.generic import DetailView, ListView
-from exam.models import Exam, Participant, ParticipantAnswer
+from exam.models import Exam, Participant, ParticipantAnswer, Question
 from exam.views.result import build_exam_result_context
 from home.models import User
 
@@ -288,7 +288,9 @@ class StudentExamDetailView(LoginRequiredMixin, DetailView):
         if user.is_superuser or getattr(user, "role", "") == User.Role.ADMIN:
             return base_qs
         if getattr(user, "role", "") == User.Role.TEACHER:
-            return base_qs.filter(Q(user=user) | Q(exam__created_by=user))
+            return base_qs.filter(
+                Q(user=user) | Q(exam__created_by=user) | Q(exam__shared_with__user=user)
+            ).distinct()
         return base_qs.filter(user=user)
 
     def get_context_data(self, **kwargs):
@@ -307,21 +309,30 @@ class RevisionView(LoginRequiredMixin, ListView):
     paginate_by = 15
 
     def get_queryset(self):
+        is_desc = Q(question__question_type=Question.QuestionType.DESCRIPTIVE)
+        wrong_q = (
+            (~is_desc & Q(selected_option__isnull=False, selected_option__is_correct=False))
+            | (is_desc & Q(marks_awarded__isnull=False, marks_awarded__lte=0) & ~Q(text_answer=""))
+        )
+        skipped_q = (
+            (~is_desc & Q(selected_option__isnull=True))
+            | (is_desc & Q(text_answer=""))
+        )
         qs = (
             ParticipantAnswer.objects.filter(
                 participant__user=self.request.user,
                 participant__is_submitted=True,
             )
-            .filter(Q(selected_option__isnull=True) | Q(selected_option__is_correct=False))
+            .filter(wrong_q | skipped_q)
             .select_related("question", "selected_option", "participant", "participant__exam")
             .prefetch_related("question__options")
             .order_by("-participant__submitted_at", "question__order")
         )
         mode = self.request.GET.get("filter", "all")
         if mode == "wrong":
-            qs = qs.filter(selected_option__isnull=False, selected_option__is_correct=False)
+            qs = qs.filter(wrong_q)
         elif mode == "skipped":
-            qs = qs.filter(selected_option__isnull=True)
+            qs = qs.filter(skipped_q)
         return qs
 
     def get_context_data(self, **kwargs):

@@ -53,6 +53,7 @@ class HomeView(ListView):
                 for row in Participant.objects.filter(
                     user=self.request.user,
                     exam__in=exams,
+                    is_submitted=True,
                 ).values("exam_id").annotate(used=Count("id"))
             }
             active_exam_ids = set(

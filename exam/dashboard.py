@@ -30,7 +30,7 @@ def active_sessions_badge(request: HttpRequest) -> str:
         return ""
     qs = Participant.objects.filter(is_submitted=False)
     if not (user.is_superuser or getattr(user, "role", "") == User.Role.ADMIN):
-        qs = qs.filter(Q(exam__created_by=user) | Q(exam__shared_with=user)).distinct()
+        qs = qs.filter(Q(exam__created_by=user) | Q(exam__shared_with__user=user)).distinct()
     count = qs.count()
     return str(count) if count > 0 else ""
 
@@ -46,9 +46,9 @@ def dashboard_callback(request: HttpRequest, context: dict) -> dict:
     participant_qs = Participant.objects.all()
 
     if not is_admin:
-        exam_qs = exam_qs.filter(Q(created_by=user) | Q(shared_with=user)).distinct()
-        question_qs = question_qs.filter(Q(exam__created_by=user) | Q(exam__shared_with=user)).distinct()
-        participant_qs = participant_qs.filter(Q(exam__created_by=user) | Q(exam__shared_with=user)).distinct()
+        exam_qs = exam_qs.filter(Q(created_by=user) | Q(shared_with__user=user)).distinct()
+        question_qs = question_qs.filter(Q(exam__created_by=user) | Q(exam__shared_with__user=user)).distinct()
+        participant_qs = participant_qs.filter(Q(exam__created_by=user) | Q(exam__shared_with__user=user)).distinct()
 
     exam_counts = exam_qs.aggregate(
         total=Count("id"),

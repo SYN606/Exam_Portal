@@ -5,6 +5,7 @@ from django.db import models
 from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import Group
 
 User = get_user_model()
 
@@ -113,11 +114,10 @@ class Exam(models.Model):
         null=True,
         blank=True)
     shared_with = models.ManyToManyField(
-        User,
+        Group,
         blank=True,
         related_name="shared_exams",
-        limit_choices_to={'is_staff': True},
-        help_text="Staff/teachers who can also view and manage this exam, its questions, and its participants.",
+        help_text="Groups (e.g. Teacher) whose members can also view and manage this exam, its questions, and its participants.",
     )
 
     is_active = models.BooleanField(default=True)

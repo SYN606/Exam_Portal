@@ -4,7 +4,9 @@ import secrets
 from uuid import UUID
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.db import transaction
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -68,35 +70,45 @@ class StartExamView(LoginRequiredMixin, View):
         if exam.end_time and now > exam.end_time:
             return render(request, "exam/ended.html", {"exam": exam})
 
-        # Resume any in-progress attempt first
-        participant = (Participant.objects.filter(
-            user=request.user, exam=exam,
-            is_submitted=False).order_by("-attempt_number").first())
-        if participant is None and not self._check_access_code(request, exam):
-            return render(request, "exam/access_code.html", {"exam": exam})
-        created = False
-
-        if participant is None:
-            submitted_count = Participant.objects.filter(
-                user=request.user, exam=exam, is_submitted=True).count()
-
-            if exam.max_attempts is not None and submitted_count >= exam.max_attempts:
-                return render(
-                    request,
-                    "exam/already_submitted.html",
-                    {
-                        "exam": exam,
-                        "attempts_used": submitted_count,
-                        "max_attempts": exam.max_attempts,
-                    },
-                )
-
-            participant = Participant.objects.create(
-                user=request.user,
-                exam=exam,
-                attempt_number=submitted_count + 1,
+        if not Question.objects.filter(exam=exam).exists():
+            messages.warning(
+                request,
+                f'"{exam.title}" has no questions yet. Please check back later.',
             )
-            created = True
+            return redirect("exam:exam_list")
+
+        created = False
+        with transaction.atomic():
+            # Serialize concurrent StartExam requests per user to prevent max_attempts race
+            get_user_model().objects.select_for_update().filter(
+                pk=request.user.pk).exists()
+            participant = (Participant.objects.filter(
+                user=request.user, exam=exam,
+                is_submitted=False).order_by("-attempt_number").first())
+            if participant is None and not self._check_access_code(request, exam):
+                return render(request, "exam/access_code.html", {"exam": exam})
+
+            if participant is None:
+                submitted_count = Participant.objects.filter(
+                    user=request.user, exam=exam, is_submitted=True).count()
+
+                if exam.max_attempts is not None and submitted_count >= exam.max_attempts:
+                    return render(
+                        request,
+                        "exam/already_submitted.html",
+                        {
+                            "exam": exam,
+                            "attempts_used": submitted_count,
+                            "max_attempts": exam.max_attempts,
+                        },
+                    )
+
+                participant = Participant.objects.create(
+                    user=request.user,
+                    exam=exam,
+                    attempt_number=submitted_count + 1,
+                )
+                created = True
 
         if created or not participant.started_at:
             participant.started_at = timezone.now()
@@ -105,17 +117,17 @@ class StartExamView(LoginRequiredMixin, View):
         all_questions = list(
             Question.objects.filter(exam=exam).prefetch_related("options"))
 
-        # Deterministically shuffle question IDs per participant
+        # Deterministically shuffle all_questions per participant so resume order stays identical
         rng = random.Random(
             f"exam-{exam.pk}-participant-{participant.pk}-user-{request.user.pk}"
         )
+        rng.shuffle(all_questions)
 
         existing_q_ids = list(
             ParticipantAnswer.objects.filter(
                 participant=participant).values_list("question_id", flat=True))
 
         if created or not existing_q_ids:
-            rng.shuffle(all_questions)
             if exam.questions_to_serve and exam.questions_to_serve > 0:
                 questions = all_questions[:exam.questions_to_serve]
             else:
@@ -131,7 +143,6 @@ class StartExamView(LoginRequiredMixin, View):
         else:
             existing_set = set(existing_q_ids)
             questions = [q for q in all_questions if q.pk in existing_set]
-            rng.shuffle(questions)
 
         now = timezone.now()
         elapsed = (now - participant.started_at).total_seconds()

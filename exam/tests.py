@@ -1253,7 +1253,7 @@ class ExamLogicAndScoringTests(TestCase):
 
         unshared_exam = Exam.objects.create(title="Private Admin Exam", duration=10)
         part = Participant.objects.create(user=self.user, exam=self.exam, is_submitted=True, score=1.0)
-        self.exam.shared_with.add(teacher)
+        self.exam.shared_with.add(grp)
 
         client = Client()
         client.login(username="shared_teacher", password="ComplexPass123!@#")
@@ -1272,3 +1272,46 @@ class ExamLogicAndScoringTests(TestCase):
 
         # Unshared exam remains inaccessible (404)
         self.assertEqual(client.get(reverse("admin:exam_exam_analytics", args=[unshared_exam.pk])).status_code, 404)
+
+    def test_empty_exam_guard_resume_order_and_descriptive_revision(self):
+        # 1. Exam with 0 questions redirects without creating Participant
+        empty_exam = Exam.objects.create(title="Empty Exam", duration=10, is_active=True)
+        self.client.force_login(self.user)
+        resp = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": empty_exam.uuid}))
+        self.assertRedirects(resp, reverse("exam:exam_list"))
+        self.assertFalse(Participant.objects.filter(user=self.user, exam=empty_exam).exists())
+
+        # 2. Resuming exam with questions_to_serve preserves exact question order
+        self.exam.questions_to_serve = 2
+        self.exam.save(update_fields=["questions_to_serve"])
+        r1 = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        r2 = self.client.get(reverse("exam:start_exam", kwargs={"exam_uuid": self.exam.uuid}))
+        self.assertEqual(r1.context["question_ids_json"], r2.context["question_ids_json"])
+
+        # 3. RevisionView excludes graded-correct descriptive answers and keeps skipped/wrong ones
+        desc_correct = Question.objects.create(
+            exam=empty_exam,
+            question_type=Question.QuestionType.DESCRIPTIVE,
+            text="Explain DNS.",
+        )
+        desc_skipped = Question.objects.create(
+            exam=empty_exam,
+            question_type=Question.QuestionType.DESCRIPTIVE,
+            text="Explain ARP.",
+        )
+        p = Participant.objects.create(user=self.user, exam=empty_exam, is_submitted=True)
+        ParticipantAnswer.objects.create(
+            participant=p,
+            question=desc_correct,
+            text_answer="Domain Name System",
+            marks_awarded=1.0,
+        )
+        ParticipantAnswer.objects.create(
+            participant=p,
+            question=desc_skipped,
+            text_answer="",
+        )
+        rev_resp = self.client.get(reverse("home:revision-mode"))
+        self.assertEqual(rev_resp.status_code, 200)
+        self.assertNotContains(rev_resp, "Explain DNS.")
+        self.assertContains(rev_resp, "Explain ARP.")

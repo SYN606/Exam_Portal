@@ -541,7 +541,7 @@ class ExamAdmin(ModelAdmin):
         )
         if _is_admin(request.user):
             return qs
-        return qs.filter(Q(created_by=request.user) | Q(shared_with=request.user)).distinct()
+        return qs.filter(Q(created_by=request.user) | Q(shared_with__user=request.user)).distinct()
 
 
 # QUESTION ADMIN
@@ -580,13 +580,13 @@ class QuestionAdmin(ModelAdmin):
             opt_count=Count("options", distinct=True))
         if _is_admin(request.user):
             return qs
-        return qs.filter(Q(exam__created_by=request.user) | Q(exam__shared_with=request.user)).distinct()
+        return qs.filter(Q(exam__created_by=request.user) | Q(exam__shared_with__user=request.user)).distinct()
 
     def formfield_for_foreignkey(self, db_field: Any, request: HttpRequest,
                                  **kwargs: Any) -> Any:
         if db_field.name == "exam" and not _is_admin(request.user):
             kwargs["queryset"] = Exam.objects.filter(
-                Q(created_by=request.user) | Q(shared_with=request.user)
+                Q(created_by=request.user) | Q(shared_with__user=request.user)
             ).distinct()
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
@@ -789,7 +789,7 @@ class QuestionAdmin(ModelAdmin):
             is_owner_or_shared = bool(
                 exam and (
                     exam.created_by == request.user
-                    or exam.shared_with.filter(pk=request.user.pk).exists()
+                    or exam.shared_with.filter(user=request.user).exists()
                 )
             )
             if not exam or (not _is_admin(request.user) and not is_owner_or_shared):
@@ -1252,7 +1252,7 @@ class ParticipantAdmin(ModelAdmin):
         qs = super().get_queryset(request)
         if _is_admin(request.user):
             return qs
-        return qs.filter(Q(exam__created_by=request.user) | Q(exam__shared_with=request.user)).distinct()
+        return qs.filter(Q(exam__created_by=request.user) | Q(exam__shared_with__user=request.user)).distinct()
 
     @admin.action(description="Force-submit selected in-progress sessions", permissions=["change"])
     def force_submit_sessions(self, request: HttpRequest,
